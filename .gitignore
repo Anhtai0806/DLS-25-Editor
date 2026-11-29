@@ -1,0 +1,4 @@
+DLS25_Editor/data/
+DLS25_Editor/backups/
+**/__pycache__/
+*.pyc

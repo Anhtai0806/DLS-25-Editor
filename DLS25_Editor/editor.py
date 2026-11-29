@@ -1,0 +1,1114 @@
+import copy
+import datetime
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import threading
+import tempfile
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+import zipfile
+import zlib
+import uuid
+import unicodedata
+from io import BytesIO
+import avatar_pack
+import commentary
+import team_data
+from countries import COUNTRIES
+
+ROOT = Path(__file__).resolve().parent
+WORK = ROOT / 'data'
+PACKAGE = 'com.firsttouchgames.dr25debug'
+PROFILE = 'files/droicer/offline26/profile.json'
+CATALOG = 'assets/droicer/offline26/catalog26.json'
+PLAYERS = 'assets/droicer/test-catalog26/players.dat'
+PHOTO_BUNDLE = 'assets/droicer/bundle-index.json'
+PHOTO_SMALL = 'assets/data/playerphotos.pak'
+PHOTO_PRIVATE = 'files/droicer/assetpacks/PlayerPhotos/assets/playerphotos.pak'
+CONFIG = 'assets/droicer/offline26/config26.json'
+TEAMS = 'assets/droicer/offline26/team-catalog25.json'
+NATIVE_TEAMS = 'assets/droicer/test-catalog26/teams.dat'
+TEAM_LINKS = 'assets/droicer/test-catalog26/teamplayerlinks.dat'
+STATS = ('Sức mạnh', 'Thể lực', 'Tốc độ', 'Tăng tốc', 'Kiểm soát', 'Chuyền', 'Sút', 'Tắc bóng', 'Thủ môn 1', 'Thủ môn 2')
+NATIVE_ORDER = (3, 2, 1, 0, 7, 4, 6, 5, 8, 9)
+FEET = {0:'Trái', 1:'Phải', 2:'Hai chân, ưu tiên trái', 3:'Hai chân, ưu tiên phải'}
+SOCKS = {0:'Dài', 1:'Ngắn', 2:'Kiểu 2 (chưa xác minh)', 3:'Kiểu 3 (chưa xác minh)'}
+BODY_TYPES = {0:'Bình thường', 1:'Gầy', 2:'Đậm / chắc'}
+CARD_TYPES = {0:'Thường', 1:'Special - Classic', 2:'Special - mùa giải', 3:'Special - kiểu Droicer'}
+CARD_FLAGS = {0:0, 1:0x800, 2:0x8000, 3:0x10000}
+CARD_FLAG_MASK = 0x18800
+HAIR_COLORS = ('Đen', 'Nâu sáng', 'Nâu đậm', 'Vàng', 'Vàng đậm', 'Hung', 'Xám', 'Vàng rất sáng', 'Xanh dương', 'Đỏ', 'Hồng', 'Xanh lá', 'Hung sáng')
+BEARD_STYLES = ('Không râu', 'Ria mép', 'Râu dê', 'Râu quai hàm', 'Râu mỏ neo', 'Râu đầy', 'Râu mai', 'Râu lún phún', 'Ria mép và quai hàm', 'Ria mép và râu mai', 'Râu dê kiểu 2', 'Râu dê kiểu 3')
+POSITIONS = {0:('GK · Thủ môn',0),1:('LB · Hậu vệ trái',1),2:('RB · Hậu vệ phải',1),3:('CB · Trung vệ (mã 3)',1),4:('CB · Trung vệ (mã 4)',1),5:('CB · Trung vệ',1),6:('LWB · Hậu vệ biên trái',1),7:('RWB · Hậu vệ biên phải',2),8:('DM · Tiền vệ phòng ngự',2),11:('CM · Tiền vệ trung tâm',2),16:('RM · Tiền vệ phải',2),17:('LM · Tiền vệ trái',2),18:('AM · Tiền vệ tấn công',2),19:('CF · Tiền đạo cắm',3),20:('LW · Tiền đạo cánh trái',3),21:('RW · Tiền đạo cánh phải',3),22:('SS · Hộ công',3)}
+
+
+def command(args, data=None):
+    if args[0] == 'adb' and (ROOT / 'runtime' / 'platform-tools' / 'adb.exe').exists():
+        args = [str(ROOT / 'runtime' / 'platform-tools' / 'adb.exe'), *args[1:]]
+    p = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    if p.returncode:
+        raise RuntimeError((p.stderr or p.stdout).decode('utf-8', errors='replace').strip())
+    return p.stdout
+
+
+def device():
+    lines = command(['adb', 'devices']).decode().splitlines()[1:]
+    ids = [line.split()[0] for line in lines if line.strip().endswith('\tdevice')]
+    if len(ids) != 1:
+        raise ValueError('Cần kết nối đúng một điện thoại và cho phép gỡ lỗi USB.')
+    return ids[0]
+
+
+def adb(serial, *args, data=None):
+    return command(['adb', '-s', serial, *args], data)
+
+
+def read_private(serial, name):
+    return adb(serial, 'exec-out', 'run-as', PACKAGE, 'cat', name)
+
+
+def write_private(serial, name, data):
+    if name not in (PROFILE, 'files/players.dat', 'files/teams.dat', 'files/teamplayerlinks.dat', PHOTO_PRIVATE, 'files/headshotcache.dat') and not re.fullmatch(r'files/[0-9]{1,5}_[1-9][0-9]{0,9}\.webp', name):
+        raise ValueError('Đường dẫn không được hỗ trợ.')
+    tmp = name + '.editor_tmp'
+    remote = '/data/local/tmp/dls25_editor_' + uuid.uuid4().hex
+    WORK.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=WORK, delete=False) as f:
+        f.write(data)
+        local = Path(f.name)
+    try:
+        adb(serial, 'push', str(local), remote)
+        adb(serial, 'shell', 'run-as', PACKAGE, 'cp', remote, tmp)
+        adb(serial, 'shell', 'run-as', PACKAGE, 'chmod', '600', tmp)
+        adb(serial, 'shell', 'run-as', PACKAGE, 'mv', tmp, name)
+    finally:
+        local.unlink(missing_ok=True)
+        try: adb(serial, 'shell', 'rm', '-f', remote)
+        except Exception: pass
+    if read_private(serial, name) != data:
+        raise RuntimeError('Kiểm tra dữ liệu sau khi ghi thất bại.')
+
+
+def parse_table(blob):
+    raw = bytearray(zlib.decompress(blob))
+    if len(raw) < 12:
+        raise ValueError('Dữ liệu cầu thủ bị thiếu.')
+    version, kind, count = struct.unpack_from('<III', raw)
+    if version != 134300 or kind != 10 or len(raw) != 12 + count * 200:
+        raise ValueError('Định dạng players.dat không được hỗ trợ.')
+    offsets = {}
+    for i in range(count):
+        off = 12 + i * 200
+        pid = struct.unpack_from('<H', raw, off + 112)[0]
+        if pid in offsets:
+            raise ValueError('ID cầu thủ trùng trong dữ liệu gốc.')
+        offsets[pid] = off
+    return raw, offsets
+
+
+def read_name(raw, off, length):
+    chars = struct.unpack_from('<' + 'H' * (length // 2), raw, off)
+    end = next((i for i, c in enumerate(chars) if c == 0), len(chars))
+    return raw[off:off + end * 2].decode('utf-16le')
+
+
+def set_name(raw, off, size, value, allow_empty=False):
+    if '\0' in value:
+        raise ValueError('Tên không hợp lệ.')
+    encoded = value.encode('utf-16le')
+    if (not allow_empty and not value.strip()) or len(encoded) > size - 2:
+        raise ValueError(f'Tên phải có nội dung và tối đa {size // 2 - 1} ký tự UTF-16.')
+    raw[off:off + size] = encoded + bytes(size - len(encoded))
+
+
+def calculate_rating(stats, position_group, catalog):
+    if len(stats) != 10 or any(not 0 <= value <= 1000 for value in stats):
+        raise ValueError('Cần 10 chỉ số từ 0 đến 1000 để tính OVR.')
+    weights = catalog['rating_weights'][0 if position_group == 0 else 1]
+    if len(weights) != 10:
+        raise ValueError('Bộ trọng số OVR trong catalog không hợp lệ.')
+    total = catalog['rating_bias'] + sum(value * weight for value, weight in zip(stats, weights))
+    return max(0, min(9999, total // 10000))
+
+
+def body_type(flags):
+    return 2 if flags & 0x20 else 1 if flags & 0x10 else 0
+
+
+def search_text(value):
+    normalized = unicodedata.normalize('NFD', value.casefold().replace('đ', 'd'))
+    return ''.join(char for char in normalized if not unicodedata.combining(char))
+
+
+def prepare_avatar(path, max_bytes=None):
+    from PIL import Image, ImageOps
+    with Image.open(path) as image:
+        if image.width * image.height > 40_000_000:
+            raise ValueError('Ảnh đại diện quá lớn.')
+        image = ImageOps.fit(ImageOps.exif_transpose(image).convert('RGBA'), (256, 256), Image.Resampling.LANCZOS)
+        for quality in (90, 80, 70, 60, 50, 40, 30, 20, 10, 0):
+            output = BytesIO()
+            image.save(output, format='WEBP', quality=quality)
+            data = output.getvalue()
+            if max_bytes is None or len(data) <= max_bytes:
+                return data
+        raise ValueError('Ảnh quá phức tạp để vừa vùng ảnh cũ. Hãy chọn ảnh đơn giản hơn hoặc ít trong suốt hơn.')
+
+
+def photo_override_plan(config, pids, available):
+    updated = copy.deepcopy(config)
+    settings = updated['Common']['PlayerPhotos']
+    if not settings.get('Enabled'):
+        raise ValueError('Ảnh cầu thủ đang bị tắt trong cấu hình game.')
+    overrides = settings.setdefault('PhotoOverrides', [])
+    if not isinstance(overrides, list):
+        raise ValueError('Danh sách ảnh thay thế không hợp lệ.')
+    seen = set()
+    for item in overrides:
+        if not isinstance(item, dict) or type(item.get('ID')) is not int or type(item.get('Version')) is not int or item['ID'] in seen:
+            raise ValueError('Danh sách ảnh thay thế bị lỗi hoặc trùng ID.')
+        seen.add(item['ID'])
+    paths = {}
+    for pid in sorted(pids):
+        if type(pid) is not int or not 0 <= pid < 65535 or pid in settings.get('DisabledPlayers', []):
+            raise ValueError('Cầu thủ không hỗ trợ ảnh thay thế.')
+        existing = next((item for item in overrides if item['ID'] == pid), None)
+        version = max(1, existing['Version'] + 1 if existing else 1)
+        for _ in range(100):
+            if version > 2147483647:
+                break
+            path = f'files/{pid}_{version}.webp'
+            if available(path):
+                break
+            version += 1
+        else:
+            raise ValueError('Không tìm được đường dẫn ảnh trống.')
+        if version > 2147483647:
+            raise ValueError('Phiên bản ảnh vượt giới hạn game.')
+        if existing:
+            existing['Version'] = version
+        else:
+            overrides.append({'ID': pid, 'Version': version})
+        paths[pid] = path
+    return updated, paths
+
+
+def set_card_type(item, table, off, card_type, year):
+    old_type = struct.unpack_from('<H', table, off + 186)[0]
+    old_year = struct.unpack_from('<H', table, off + 174)[0]
+    if card_type == old_type and year == old_year:
+        return
+    if card_type not in CARD_TYPES:
+        raise ValueError('Kiểu thẻ này chỉ được giữ nguyên, không thể chỉnh năm.')
+    if card_type and not 1900 <= year <= 2100:
+        raise ValueError('Năm thẻ Special cần từ 1900 đến 2100.')
+    if not card_type and year:
+        raise ValueError('Thẻ thường không dùng năm; hãy xóa năm.')
+    if item.get('special_type', 0) != old_type:
+        raise ValueError('Loại thẻ trong catalog và dữ liệu game không khớp.')
+    flags = struct.unpack_from('<I', table, off + 176)[0]
+    struct.pack_into('<I', table, off + 176, (flags & ~CARD_FLAG_MASK) | CARD_FLAGS[card_type])
+    struct.pack_into('<H', table, off + 174, year)
+    struct.pack_into('<H', table, off + 186, card_type)
+    item['special_type'] = card_type
+    if isinstance(item.get('custom_player'), dict):
+        item['custom_player']['edition_year'] = year
+        item['custom_player']['native25_card_flag'] = CARD_FLAGS[card_type]
+        item['custom_player']['native25_card_style'] = {0:'normal',1:'classic',2:'season_special',3:'modern_classic'}[card_type]
+        item['custom_player']['card'] = CARD_TYPES[card_type]
+
+
+def apply_player(result, cat, table, offsets, pid, values):
+    if pid not in offsets or str(pid) not in cat['players']:
+        raise ValueError('Không tìm thấy cầu thủ trong danh mục.')
+    matches = [p for p in result['Prf']['PrPs']['PrPl'] if p['PID'] == pid and 1 in p['PPt']]
+    owned = pid in result['Prf']['DrT']['Man']['LU']
+    if len(matches) != (1 if owned else 0):
+        raise ValueError('Không xác định được duy nhất hồ sơ cầu thủ.')
+    item = cat['players'][str(pid)]
+    player = matches[0] if owned else copy.deepcopy(item['profile'])
+    off = offsets[pid]
+    first, last = values['first'].strip(), values['last'].strip()
+    if first != read_name(table, off, 32):
+        set_name(table, off, 32, first)
+    if last != read_name(table, off + 32, 48):
+        set_name(table, off + 32, 48, last)
+    nickname = values['nickname'].strip()
+    if nickname != read_name(table, off + 80, 32):
+        set_name(table, off + 80, 32, nickname, allow_empty=True)
+    country = int(values['country'].split(' - ', 1)[0]); height = int(values['height'])
+    if not 0 <= country <= 255 or not 120 <= height <= 230:
+        raise ValueError('Mã quốc gia phải từ 0–255 và chiều cao từ 120–230 cm.')
+    struct.pack_into('<H', table, off + 116, country)
+    struct.pack_into('<H', table, off + 142, height)
+    foot = int(values['foot'].split(' - ', 1)[0])
+    if foot not in FEET:
+        raise ValueError('Chân thuận không hợp lệ.')
+    table[off + 151] = foot
+    item['foot'] = foot
+    socks = int(values['socks'].split(' - ', 1)[0])
+    if socks not in SOCKS:
+        raise ValueError('Kiểu tất không hợp lệ.')
+    table[off + 173] = (table[off + 173] & 0xfc) | socks
+    body = int(values['body'].split(' - ', 1)[0])
+    if body not in BODY_TYPES:
+        raise ValueError('Kiểu thân hình không hợp lệ.')
+    flags = struct.unpack_from('<I', table, off + 176)[0]
+    if body != body_type(flags):
+        struct.pack_into('<I', table, off + 176, (flags & ~0x30) | (0, 0x10, 0x20)[body])
+    if values['avatar']:
+        table[off + 176] |= 0x40
+    if 'card_type' in values:
+        card_type = int(values['card_type'].split(' - ', 1)[0])
+        year_text = values['card_year'].strip()
+        year = int(year_text) if year_text else 0
+        set_card_type(item, table, off, card_type, year)
+    face = int(values['face'].split(' - ', 1)[0])
+    old_face = struct.unpack_from('<H', table, off + 122)[0]
+    if face != old_face:
+        if not 0 <= face <= 12:
+            raise ValueError('Mã khuôn mặt cần từ 0 đến 12.')
+        struct.pack_into('<H', table, off + 122, face)
+    hair = int(values['hair'].split(' - ', 1)[0])
+    old_hair = struct.unpack_from('<H', table, off + 118)[0]
+    if hair != old_hair:
+        if not 0 <= hair <= 31:
+            raise ValueError('Mã kiểu tóc cần từ 0 đến 31.')
+        struct.pack_into('<H', table, off + 118, hair)
+    hair_color = int(values['hair_color'].split(' - ', 1)[0])
+    old_color = struct.unpack_from('<H', table, off + 120)[0]
+    if hair_color != old_color:
+        if not 0 <= hair_color < len(HAIR_COLORS):
+            raise ValueError('Mã màu tóc không hợp lệ.')
+        struct.pack_into('<H', table, off + 120, hair_color)
+    beard = int(values['beard'].split(' - ', 1)[0])
+    if beard != table[off + 125]:
+        if not 0 <= beard < len(BEARD_STYLES):
+            raise ValueError('Mã kiểu râu không hợp lệ.')
+        table[off + 125] = beard
+    position = int(values['position'].split(' - ', 1)[0])
+    if position not in POSITIONS and position != table[off + 146]:
+        raise ValueError('Vị trí cầu thủ không hợp lệ.')
+    position_group = POSITIONS[position][1] if position in POSITIONS else item['position_group']
+    if position != table[off + 146]:
+        table[off + 146] = table[off + 147] = position
+    base_changed = position_group != item['position_group']
+    item['position'] = position
+    item['position_group'] = position_group
+    item['profile']['PGP'] = player['PGP'] = position_group
+    base = [int(x) for x in values['base']]
+    current = [int(x) for x in values['current']]
+    boost = [int(x) for x in values['boost']]
+    if not all(0 <= x <= 1000 for x in base + current) or not all(-1000 <= x <= 1000 for x in boost):
+        raise ValueError('Chỉ số gốc/hiện tại cần từ 0–1000; FSt từ -1000 đến 1000.')
+    base_changed = base_changed or base != item['profile']['PSt']
+    base_rating = calculate_rating(base, player['PGP'], cat) if owned or base_changed else item['profile']['IRa']
+    for i, index in enumerate(NATIVE_ORDER):
+        if base[index] != item['profile']['PSt'][index]:
+            struct.pack_into('<H', table, off + 152 + i * 2, base[index])
+    # IRa is the starting rating used by the coaching ceiling; PSt carries upgrades.
+    player['PSt'], player['FSt'], player['IRa'] = current, boost, base_rating
+    item['name'] = first + ' ' + last
+    item['profile']['PSt'] = base
+    if owned or base_changed:
+        item['rating'] = base_rating // 100
+    item['profile']['IRa'] = base_rating
+    if not owned and base_changed:
+        for entry in result['Prf']['PrPs']['PrPl']:
+            if entry['PID'] == pid and entry.get('PPt') == [4]:
+                entry['PSt'], entry['IRa'], entry['PGP'] = base[:], base_rating, position_group
+
+
+def prepare_batch(profile, catalog, raw, offsets, edits):
+    result, cat, table = copy.deepcopy(profile), copy.deepcopy(catalog), bytearray(raw)
+    for pid, values in edits.items():
+        apply_player(result, cat, table, offsets, pid, values)
+    return result, cat, zlib.compress(table, 9)
+
+
+def prepare(profile, catalog, raw, offsets, pid, values):
+    return prepare_batch(profile, catalog, raw, offsets, {pid: values})
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def ensure_apk(serial):
+    WORK.mkdir(parents=True, exist_ok=True)
+    apk = WORK / 'installed.apk'
+    remote = adb(serial, 'shell', 'pm', 'path', PACKAGE).decode().strip()
+    if not remote.startswith('package:') or '\n' in remote:
+        raise ValueError('Không tìm thấy APK debug đơn trên điện thoại.')
+    remote = remote[8:]
+    remote_hash = adb(serial, 'shell', 'sha256sum', remote).decode().split()[0]
+    if not apk.exists() or sha(apk) != remote_hash:
+        adb(serial, 'pull', remote, str(apk))
+        if sha(apk) != remote_hash:
+            raise RuntimeError('APK sao chép không khớp trên điện thoại.')
+    return apk
+
+
+def rebuild(apk, catalog, players, images=None, native_library=None, extra_assets=None):
+    runtime = ROOT / 'runtime'
+    sdk = runtime / 'build-tools' if runtime.exists() else Path(os.environ.get('LOCALAPPDATA', '')) / 'Android/Sdk/build-tools/36.0.0'
+    align = sdk / 'zipalign.exe'; signer = sdk / 'apksigner.bat'
+    key = Path.home() / '.android/debug.keystore'
+    java = runtime / 'jbr' if runtime.exists() else Path('C:/Program Files/Android/Android Studio/jbr')
+    if not all(p.exists() for p in (align, signer, key, java)):
+        raise ValueError('Thiếu Android SDK 36.0.0, Android Studio JBR hoặc debug.keystore đã dùng để ký game.')
+    unsigned, signed = WORK / 'unsigned.apk', WORK / 'updated.apk'
+    replacements = {CATALOG: json.dumps(catalog, ensure_ascii=False, separators=(',', ':')).encode(), PLAYERS: players}
+    if native_library is not None:
+        replacements[commentary.LIBRARY] = native_library
+    if extra_assets:
+        if set(extra_assets) & set(replacements):
+            raise ValueError('Tài nguyên cần cập nhật bị trùng.')
+        replacements.update(extra_assets)
+    with zipfile.ZipFile(apk) as source, zipfile.ZipFile(unsigned, 'w', allowZip64=True) as dest:
+        if images:
+            bundle = json.loads(source.read(PHOTO_BUNDLE))
+            matches = [entry for entry in bundle['packs'] if entry['identifier'] == 'PlayerPhotos']
+            if len(matches) != 1:
+                raise ValueError('Không xác định được gói avatar trong APK.')
+            entry = matches[0]
+            asset = 'assets/' + entry['asset']
+            big = avatar_pack.replace_existing(source.read(asset), images, nested=True)
+            small = avatar_pack.replace_existing(source.read(PHOTO_SMALL), images, require_all=False)
+            entry['bytes'], entry['sha256'] = len(big), hashlib.sha256(big).hexdigest()
+            replacements.update({asset: big, PHOTO_SMALL: small, PHOTO_BUNDLE: json.dumps(bundle, ensure_ascii=False, separators=(',', ':')).encode()})
+        seen = set()
+        for info in source.infolist():
+            if info.filename.startswith('META-INF/') and info.filename.upper().endswith(('.RSA', '.DSA', '.EC', '.SF', 'MANIFEST.MF')):
+                continue
+            data = replacements.get(info.filename)
+            if data is None:
+                data = source.read(info.filename)
+            else:
+                seen.add(info.filename)
+            dest.writestr(info, data)
+        if seen != set(replacements):
+            raise ValueError('APK thiếu dữ liệu cầu thủ cần cập nhật.')
+    command([str(align), '-f', '-p', '4', str(unsigned), str(signed)])
+    env = os.environ.copy(); env['JAVA_HOME'] = str(java)
+    p = subprocess.run([str(signer), 'sign', '--ks', str(key), '--ks-key-alias', 'androiddebugkey', '--ks-pass', 'pass:android', '--key-pass', 'pass:android', str(signed)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    if p.returncode:
+        raise RuntimeError(p.stderr.decode(errors='replace'))
+    return signed
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__(); self.title('DLS25 Debug · Sửa cầu thủ')
+        self.geometry(f'{min(1700,self.winfo_screenwidth()-40)}x{min(900,self.winfo_screenheight()-80)}'); self.minsize(1200, 650)
+        self.serial = None; self.profile = None; self.catalog = None; self.raw = None; self.offsets = None; self.ids = []; self.all_ids = []; self.team_catalog = {}; self.native_teams = {}; self.vars = {}; self.busy = False
+        self.drafts = {}; self.current_pid = None; self.original_form = None; self.loading_form = False; self.edit_widgets = []
+        self.commentary_voices = {}; self.commentary_aliases = {}; self.native_library = None
+        self.photo_pack = None; self.photo_overrides = {}; self.preview_image = None; self.preview_photo_key = None
+        self.protocol('WM_DELETE_WINDOW', self.close)
+        header = ttk.Frame(self, padding=12); header.pack(fill='x')
+        ttk.Label(header, text='DLS25 DEBUG  /  SỬA CẦU THỦ', font=('Segoe UI', 17, 'bold')).pack(side='left')
+        self.connect = ttk.Button(header, text='Kết nối điện thoại', command=self.connect_device); self.connect.pack(side='right')
+        ttk.Label(self, text='Chỉ chỉnh bản DLS25 Debug. Chỉ số thô: 590 tương ứng khoảng 59 trên thẻ.', padding=(12,0)).pack(anchor='w')
+        self.status = tk.StringVar(value='Kết nối điện thoại qua USB và bật gỡ lỗi USB.'); ttk.Label(self,textvariable=self.status,padding=12).pack(side='bottom',fill='x')
+        body = ttk.Frame(self, padding=12); body.pack(fill='both', expand=True)
+        left = ttk.Frame(body); left.pack(side='left', fill='y', padx=(0,15))
+        self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True)
+        squad=ttk.Frame(self.tabs);all_players=ttk.Frame(self.tabs);teams_tab=ttk.Frame(self.tabs)
+        self.tabs.add(squad,text='Trong đội');self.tabs.add(all_players,text='Tất cả cầu thủ');self.tabs.add(teams_tab,text='Đội bóng')
+        self.search = tk.StringVar(); self.search.trace_add('write', lambda *_:self.fill_list()); search_entry=ttk.Entry(squad, textvariable=self.search, width=32); search_entry.pack(fill='x', pady=5); self.edit_widgets.append((search_entry,'normal'))
+        self.lst = tk.Listbox(squad, width=38, font=('Segoe UI', 10), exportselection=False); self.lst.pack(fill='both', expand=True); self.lst.bind('<<ListboxSelect>>', self.selected)
+        self.edit_widgets.append((self.lst,'normal'))
+        self.all_search=tk.StringVar();self.all_search.trace_add('write',lambda *_:self.fill_all_list())
+        all_entry=ttk.Entry(all_players,textvariable=self.all_search,width=38);all_entry.pack(fill='x',pady=5);self.edit_widgets.append((all_entry,'normal'))
+        self.all_list=tk.Listbox(all_players,width=38,font=('Segoe UI',10),exportselection=False)
+        all_scroll=ttk.Scrollbar(all_players,orient='vertical',command=self.all_list.yview);all_scroll.pack(side='right',fill='y')
+        self.all_list.pack(side='left',fill='both',expand=True);self.all_list.config(yscrollcommand=all_scroll.set)
+        self.all_list.bind('<<ListboxSelect>>',self.selected_all);self.edit_widgets.append((self.all_list,'normal'))
+        self.team_search=tk.StringVar();self.team_search.trace_add('write',lambda *_:self.fill_teams())
+        team_entry=ttk.Entry(teams_tab,textvariable=self.team_search,width=38);team_entry.pack(fill='x',pady=5);self.edit_widgets.append((team_entry,'normal'))
+        ttk.Label(teams_tab,text='Chọn đội theo tên hoặc mã').pack(anchor='w')
+        self.team_list=tk.Listbox(teams_tab,width=38,height=9,exportselection=False)
+        self.team_list.pack(fill='both',expand=True);self.team_list.bind('<<ListboxSelect>>',self.selected_team);self.edit_widgets.append((self.team_list,'normal'))
+        self.team_info=tk.StringVar(value='Chọn một đội')
+        self.team_ids=[];self.team_player_ids=[]
+        self.pending_label=tk.StringVar(value='0 cầu thủ chờ áp dụng');ttk.Label(left,textvariable=self.pending_label).pack(anchor='w',pady=(6,0))
+        content_panel = ttk.Frame(body); content_panel.pack(side='left', fill='both', expand=True)
+        self.team_view=ttk.Frame(content_panel,padding=12)
+        self.team_title=ttk.Label(self.team_view,text='Chọn một đội',font=('Segoe UI',18,'bold'));self.team_title.pack(anchor='w')
+        self.team_details=tk.StringVar(value='');ttk.Label(self.team_view,textvariable=self.team_details,font=('Segoe UI',11),wraplength=700).pack(anchor='w',pady=(8,12))
+        team_actions=ttk.Frame(self.team_view);team_actions.pack(anchor='w',pady=(0,20))
+        ttk.Button(team_actions,text='Sửa logo (chưa hỗ trợ)',state='disabled').pack(side='left',padx=(0,8))
+        ttk.Button(team_actions,text='Sửa tên (chưa hỗ trợ)',state='disabled').pack(side='left',padx=(0,8))
+        lineup_button=ttk.Button(team_actions,text='Sửa đội hình',command=self.show_team_lineup);lineup_button.pack(side='left');self.edit_widgets.append((lineup_button,'normal'))
+        ttk.Label(self.team_view,text='Sơ đồ đội bóng',font=('Segoe UI',12,'bold')).pack(anchor='w')
+        self.team_formation=tk.StringVar(value='3 - 4-2-3-1')
+        self.formation_picker=ttk.Combobox(self.team_view,textvariable=self.team_formation,state='readonly',width=38);self.formation_picker.pack(anchor='w',pady=(6,8));self.edit_widgets.append((self.formation_picker,'readonly'))
+        formation_button=ttk.Button(self.team_view,text='Áp dụng sơ đồ',command=self.change_team_formation);formation_button.pack(anchor='w');self.edit_widgets.append((formation_button,'normal'))
+        ttk.Label(self.team_view,text='Sơ đồ giữ thứ tự 11 cầu thủ và có thể xếp họ trái vị trí. Các mã chưa có mẫu không thể áp dụng.',wraplength=650).pack(anchor='w',pady=(10,0))
+        self.lineup_window=tk.Toplevel(self.team_view);self.lineup_window.title('Sửa đội hình');self.lineup_window.withdraw();self.lineup_window.protocol('WM_DELETE_WINDOW',self.lineup_window.withdraw)
+        ttk.Label(self.lineup_window,text='Giữ Ctrl để chọn một cầu thủ đá chính và một cầu thủ dự bị cùng mã vị trí.',wraplength=540,padding=10).pack(anchor='w')
+        self.team_players=tk.Listbox(self.lineup_window,width=65,height=20,exportselection=False,selectmode='extended');self.team_players.pack(fill='both',expand=True,padx=10);self.edit_widgets.append((self.team_players,'normal'))
+        lineup_actions=ttk.Frame(self.lineup_window,padding=10);lineup_actions.pack(fill='x')
+        swap_button=ttk.Button(lineup_actions,text='Đổi đá chính / dự bị',command=self.swap_team_players);swap_button.pack(side='left');self.edit_widgets.append((swap_button,'normal'))
+        player_button=ttk.Button(lineup_actions,text='Sửa thông tin cầu thủ',command=self.selected_team_player);player_button.pack(side='left',padx=8);self.edit_widgets.append((player_button,'normal'))
+        self.player_view=ttk.Frame(content_panel);self.player_view.pack(fill='both',expand=True)
+        right_panel = self.player_view
+        preview_panel=ttk.LabelFrame(right_panel,text='Xem trước cầu thủ',padding=8);preview_panel.pack(side='right',fill='y',padx=(10,0))
+        self.preview=tk.Canvas(preview_panel,width=470,height=340,bg='#777777',highlightthickness=0);self.preview.pack()
+        ttk.Label(preview_panel,text='Thẻ minh họa · chỉ số cập nhật khi chỉnh sửa',wraplength=460).pack(pady=(8,0))
+        self.card_images={}
+        from PIL import Image, ImageTk
+        for style in ('common','rare','legendary_gold','classic','modern_classic','toty2025'):
+            self.card_images[style]=[]
+            for suffix in ('bc','border_bc'):
+                with Image.open(ROOT/'images'/f'card_{style}_{suffix}.png') as img:
+                    self.card_images[style].append(ImageTk.PhotoImage(img.resize((280,280),Image.Resampling.LANCZOS)))
+        self.save = ttk.Button(right_panel,text='Sao lưu và áp dụng tất cả',command=self.apply,state='disabled'); self.save.pack(side='bottom',anchor='e',pady=(8,0))
+        self.form_canvas = tk.Canvas(right_panel, highlightthickness=0)
+        horizontal=ttk.Scrollbar(right_panel,orient='horizontal',command=self.form_canvas.xview);horizontal.pack(side='bottom',fill='x')
+        scrollbar = ttk.Scrollbar(right_panel, orient='vertical', command=self.form_canvas.yview)
+        scrollbar.pack(side='right',fill='y'); self.form_canvas.pack(side='left',fill='both',expand=True)
+        self.form_canvas.configure(yscrollcommand=scrollbar.set,xscrollcommand=horizontal.set)
+        right = ttk.Frame(self.form_canvas)
+        form_window = self.form_canvas.create_window((0,0),window=right,anchor='nw')
+        right.bind('<Configure>',lambda _:self.form_canvas.configure(scrollregion=self.form_canvas.bbox('all')))
+        self.form_canvas.bind('<Configure>',lambda e:self.form_canvas.itemconfigure(form_window,width=max(e.width,right.winfo_reqwidth())))
+        self.title_player = ttk.Label(right, text='Chọn một cầu thủ', font=('Segoe UI', 15, 'bold')); self.title_player.pack(anchor='w', pady=(0,10))
+        form_tabs=ttk.Notebook(right);form_tabs.pack(fill='both',expand=True);self.form_tabs=form_tabs
+        basic_tab=ttk.Frame(form_tabs,padding=8);appearance_tab=ttk.Frame(form_tabs,padding=8);stats_tab=ttk.Frame(form_tabs,padding=8)
+        form_tabs.add(basic_tab,text='Thông tin');form_tabs.add(appearance_tab,text='Ngoại hình & ảnh');form_tabs.add(stats_tab,text='Chỉ số')
+        card_panel=ttk.LabelFrame(basic_tab,text='Kiểu thẻ cầu thủ',padding=10);card_panel.pack(fill='x',pady=(0,8))
+        self.vars['card_type']=tk.StringVar();self.vars['card_year']=tk.StringVar()
+        ttk.Label(card_panel,text='Kiểu thẻ').grid(row=0,column=0,sticky='w',padx=4)
+        card_field=ttk.Combobox(card_panel,textvariable=self.vars['card_type'],values=[f'{i} - {name}' for i,name in CARD_TYPES.items()],state='readonly',width=26)
+        card_field.grid(row=1,column=0,sticky='ew',padx=4);self.edit_widgets.append((card_field,'readonly'))
+        card_field.bind('<<ComboboxSelected>>',self.card_type_changed)
+        ttk.Label(card_panel,text='Năm Special').grid(row=0,column=1,sticky='w',padx=4)
+        year_field=ttk.Entry(card_panel,textvariable=self.vars['card_year'],width=10);year_field.grid(row=1,column=1,sticky='w',padx=4);self.edit_widgets.append((year_field,'normal'))
+        ttk.Label(card_panel,text='Thẻ Special dùng huấn luyện viên Special.').grid(row=1,column=2,sticky='w',padx=8)
+        card_panel.columnconfigure(0,weight=1)
+        basic = ttk.LabelFrame(basic_tab, text='Thông tin cầu thủ', padding=10); basic.pack(fill='x')
+        for col,(key,label) in enumerate([('first','Tên'),('last','Họ / tên hiển thị'),('country','Mã quốc gia'),('height','Chiều cao (cm)'),('foot','Chân thuận'),('position','Vị trí')]):
+            row=(col//3)*2;column=col%3
+            ttk.Label(basic,text=label).grid(row=row,column=column,sticky='w',padx=4,pady=(8,0)); var=tk.StringVar();self.vars[key]=var
+            if key == 'country': field=ttk.Combobox(basic,textvariable=var,values=[f'{i} - {name}' for i,name in COUNTRIES.items()],width=15)
+            elif key == 'foot': field=ttk.Combobox(basic,textvariable=var,values=[f'{i} - {name}' for i,name in FEET.items()],width=15,state='readonly')
+            elif key == 'position': field=ttk.Combobox(basic,textvariable=var,values=[f'{i} - {name}' for i,(name,_) in POSITIONS.items()],width=15,state='readonly')
+            else: field=ttk.Entry(basic,textvariable=var,width=15)
+            field.grid(row=row+1,column=column,sticky='ew',padx=4);basic.columnconfigure(column,weight=1)
+            self.edit_widgets.append((field,'readonly' if key in ('foot','position') else 'normal'))
+        country_button=ttk.Button(basic,text='Tìm quốc gia',command=self.show_country_picker);country_button.grid(row=4,column=2,sticky='w',padx=4,pady=8);self.edit_widgets.append((country_button,'normal'))
+        info = ttk.LabelFrame(appearance_tab, text='Ngoại hình, ảnh và tên trong game', padding=10); info.pack(fill='x')
+        self.vars['socks'] = tk.StringVar()
+        ttk.Label(info, text='Độ dài tất').grid(row=3,column=0,sticky='w',padx=4,pady=(8,0))
+        socks_field=ttk.Combobox(info,textvariable=self.vars['socks'],values=[f'{i} - {name}' for i,name in SOCKS.items()],state='readonly',width=22);socks_field.grid(row=4,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((socks_field,'readonly'))
+        self.vars['body'] = tk.StringVar()
+        ttk.Label(info, text='Thân hình (chưa thử trong trận)').grid(row=3,column=2,columnspan=2,sticky='w',padx=4,pady=(8,0))
+        body_field=ttk.Combobox(info,textvariable=self.vars['body'],values=[f'{i} - {name}' for i,name in BODY_TYPES.items()],state='readonly',width=22);body_field.grid(row=4,column=2,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((body_field,'readonly'))
+        self.vars['face'] = tk.StringVar()
+        ttk.Label(info, text='Mẫu đầu chung (thử nghiệm)').grid(row=5,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
+        face_field=ttk.Combobox(info,textvariable=self.vars['face'],values=[f'{i} - Mẫu {i}' for i in range(13)],state='readonly',width=22);face_field.grid(row=6,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((face_field,'readonly'))
+        gallery_button=ttk.Button(info,text='Xem ảnh tham khảo',command=self.show_face_gallery);gallery_button.grid(row=6,column=2,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((gallery_button,'normal'))
+        ttk.Label(info, text='Ảnh và mã chưa xác minh tương ứng.').grid(row=7,column=0,columnspan=5,sticky='w',padx=4)
+        self.vars['hair'] = tk.StringVar()
+        ttk.Label(info, text='Kiểu tóc (mã thử nghiệm)').grid(row=8,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
+        hair_field=ttk.Combobox(info,textvariable=self.vars['hair'],values=[f'{i} - Kiểu {i}' for i in range(32)],state='readonly',width=22);hair_field.grid(row=9,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((hair_field,'readonly'))
+        hair_gallery=ttk.Button(info,text='Ảnh kiểu tóc',command=lambda:self.show_style_gallery('hair'));hair_gallery.grid(row=9,column=2,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((hair_gallery,'normal'))
+        ttk.Label(info, text='Ảnh và mã tóc chưa xác minh tương ứng.').grid(row=9,column=4,columnspan=2,sticky='w',padx=4)
+        self.vars['hair_color'] = tk.StringVar()
+        ttk.Label(info, text='Màu tóc').grid(row=10,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
+        color_field=ttk.Combobox(info,textvariable=self.vars['hair_color'],values=[f'{i} - {name}' for i,name in enumerate(HAIR_COLORS)],state='readonly',width=22);color_field.grid(row=11,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((color_field,'readonly'))
+        ttk.Label(info, text='Đã thử đen và vàng rất sáng; các màu khác dựa trên bảng game.').grid(row=11,column=2,columnspan=4,sticky='w',padx=4)
+        self.vars['beard'] = tk.StringVar()
+        ttk.Label(info, text='Kiểu râu').grid(row=12,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
+        beard_field=ttk.Combobox(info,textvariable=self.vars['beard'],values=[f'{i} - {name}' for i,name in enumerate(BEARD_STYLES)],state='readonly',width=22);beard_field.grid(row=13,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((beard_field,'readonly'))
+        beard_gallery=ttk.Button(info,text='Ảnh kiểu râu',command=lambda:self.show_style_gallery('beard'));beard_gallery.grid(row=13,column=2,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((beard_gallery,'normal'))
+        ttk.Label(info, text='Tên và ảnh râu khác chưa xác minh tương ứng.').grid(row=13,column=4,columnspan=2,sticky='w',padx=4)
+        self.vars['nickname'] = tk.StringVar()
+        ttk.Label(info, text='Tên ngắn / biệt danh trong game').grid(row=14,column=0,columnspan=3,sticky='w',padx=4,pady=(8,0))
+        nickname_field=ttk.Entry(info,textvariable=self.vars['nickname'],width=24);nickname_field.grid(row=15,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((nickname_field,'normal'))
+        copy_name=ttk.Button(info,text='Dùng họ làm tên ngắn',command=lambda:self.vars['nickname'].set(self.vars['last'].get()));copy_name.grid(row=15,column=2,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((copy_name,'normal'))
+        self.vars['avatar'] = tk.StringVar()
+        ttk.Label(info, text='Thêm / thay avatar cầu thủ').grid(row=16,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
+        avatar_field=ttk.Entry(info,textvariable=self.vars['avatar'],state='readonly');avatar_field.grid(row=17,column=0,columnspan=3,sticky='ew',padx=4);self.edit_widgets.append((avatar_field,'readonly'))
+        avatar_button=ttk.Button(info,text='Chọn ảnh…',command=self.choose_avatar);avatar_button.grid(row=17,column=3,sticky='w',padx=4);self.edit_widgets.append((avatar_button,'normal'))
+        clear_avatar=ttk.Button(info,text='Bỏ ảnh chọn',command=lambda:self.vars['avatar'].set(''));clear_avatar.grid(row=17,column=4,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((clear_avatar,'normal'))
+        self.vars['commentary'] = tk.StringVar(value=commentary.DEFAULT)
+        ttk.Label(info, text='Tên bình luận tiếng Anh có sẵn').grid(row=18,column=0,columnspan=3,sticky='w',padx=4,pady=(8,0))
+        self.commentary_field=ttk.Combobox(info,textvariable=self.vars['commentary'],state='readonly',width=32)
+        self.commentary_field.grid(row=19,column=0,columnspan=3,sticky='ew',padx=4);self.edit_widgets.append((self.commentary_field,'readonly'))
+        voice_search=ttk.Button(info,text='Tìm tên',command=self.show_commentary_picker);voice_search.grid(row=19,column=3,sticky='w',padx=4);self.edit_widgets.append((voice_search,'normal'))
+        ttk.Label(info,text='Tên hiển thị không đổi.').grid(row=19,column=4,columnspan=2,sticky='w',padx=4)
+        self.body_preview = tk.Canvas(info, width=98, height=94, highlightthickness=0, background='#f0f0f0')
+        self.body_preview.grid(row=3,column=4,rowspan=2,columnspan=2,padx=4)
+        self.vars['body'].trace_add('write', self.draw_body_preview)
+        ratings = ttk.Frame(stats_tab); ratings.pack(fill='x', pady=(8,0))
+        self.vars['rating'] = tk.StringVar(value='—'); self.vars['current_rating'] = tk.StringVar(value='—')
+        ttk.Label(ratings, text='OVR gốc (thô):').pack(side='left'); ttk.Label(ratings, textvariable=self.vars['rating'], font=('Segoe UI', 11, 'bold')).pack(side='left',padx=(5,20))
+        ttk.Label(ratings, text='OVR đội hình hiện tại:').pack(side='left'); ttk.Label(ratings, textvariable=self.vars['current_rating'], font=('Segoe UI', 11, 'bold')).pack(side='left',padx=5)
+        self.copy_button=ttk.Button(ratings, text='Áp dụng chỉ số gốc → hiện tại', command=self.copy_base);self.copy_button.pack(side='right');self.edit_widgets.append((self.copy_button,'normal'))
+        stats = ttk.LabelFrame(stats_tab, text='Chỉ số lưu trong game', padding=10); stats.pack(fill='both', expand=True, pady=12)
+        for j,text in enumerate(('Chỉ số','Gốc (catalog)','Hiện tại (PSt)','FSt (chưa xác minh)')): ttk.Label(stats,text=text,font=('Segoe UI',9,'bold')).grid(row=0,column=j,sticky='w',padx=8,pady=3)
+        self.statvars = [[tk.StringVar() for _ in STATS] for _ in range(3)]
+        self.selected_group = None
+        self.vars['position'].trace_add('write', self.position_changed)
+        for group in self.statvars[:2]:
+            for var in group: var.trace_add('write', self.update_rating)
+        self.current_fields=[]
+        for i,name in enumerate(STATS):
+            ttk.Label(stats,text=name).grid(row=i+1,column=0,sticky='w',padx=8,pady=3)
+            for j in range(3):
+                field=ttk.Entry(stats,textvariable=self.statvars[j][i],width=14);field.grid(row=i+1,column=j+1,padx=8,pady=3);self.edit_widgets.append((field,'normal'))
+                if j: self.current_fields.append(field)
+        for key in ('first','last','nickname','avatar','country','height','foot','position','socks','body','face','hair','hair_color','beard','commentary','card_type','card_year'):self.vars[key].trace_add('write',self.record_draft)
+        for group in self.statvars:
+            for var in group:var.trace_add('write',self.record_draft)
+        for key in ('first','last','nickname','avatar','country','height','foot','position','card_type','card_year'):
+            self.vars[key].trace_add('write',self.draw_player_preview)
+        for group in self.statvars[:2]:
+            for var in group:var.trace_add('write',self.draw_player_preview)
+        self.draw_player_preview()
+        def scroll_form(event):
+            self.form_canvas.yview_scroll(-int(event.delta / 120), 'units')
+            return 'break'
+        def bind_scroll(widget):
+            widget.bind('<MouseWheel>', scroll_form)
+            for child in widget.winfo_children(): bind_scroll(child)
+        bind_scroll(right)
+        self.form_canvas.bind('<MouseWheel>', scroll_form)
+
+    def run(self, fn):
+        self.busy = True
+        for widget,_ in self.edit_widgets:widget.configure(state='disabled')
+        self.connect.config(state='disabled'); self.save.config(state='disabled'); self.status.set('Đang xử lý, vui lòng chờ…')
+        def worker():
+            try: result=fn(); self.after(0,lambda:self.done(result,None))
+            except Exception as e: self.after(0,lambda err=str(e):self.done(None,err))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def done(self,result,error):
+        self.busy = False
+        for widget,state in self.edit_widgets:widget.configure(state=state)
+        self.update_owned_fields()
+        self.connect.config(state='normal')
+        if self.profile is not None: self.save.config(state='normal')
+        if error: self.status.set('Không thành công.'); messagebox.showerror('DLS25 Editor',error)
+        else:
+            if result and (result.startswith('Đã kết nối') or result.startswith('Đã áp dụng')):self.reset_drafts()
+            self.status.set(result or 'Hoàn tất.')
+            if result and result.startswith('Đã áp dụng'): messagebox.showinfo('DLS25 Editor',result)
+
+    def close(self):
+        if self.busy:
+            messagebox.showwarning('Đang xử lý','Hãy đợi thao tác hoàn tất trước khi đóng ứng dụng.')
+        elif not self.drafts or messagebox.askyesno('Chưa áp dụng','Bạn có thay đổi chưa áp dụng. Đóng ứng dụng và bỏ các thay đổi này?'):
+            self.destroy()
+
+    def connect_device(self):
+        if self.drafts and not messagebox.askyesno('Chưa áp dụng','Kết nối lại sẽ bỏ các thay đổi chưa áp dụng. Tiếp tục?'):
+            return
+        self.run(self.load)
+
+    def load(self):
+        serial=device(); apk=ensure_apk(serial)
+        profile=json.loads(read_private(serial,PROFILE)); data=read_private(serial,'files/players.dat'); raw,offsets=parse_table(data)
+        native_team_blob=read_private(serial,'files/teams.dat');native_links_blob=read_private(serial,'files/teamplayerlinks.dat')
+        with zipfile.ZipFile(apk) as z:
+            catalog=json.loads(z.read(CATALOG)); native=z.read(commentary.LIBRARY); teams=json.loads(z.read(TEAMS))
+            config=json.loads(z.read(CONFIG)); bundle=json.loads(z.read(PHOTO_BUNDLE)); native_teams=team_data.read_tables(native_team_blob,native_links_blob)
+            photo_asset=next(x['asset'] for x in bundle['packs'] if x['identifier']=='PlayerPhotos')
+            photo_pack=z.read('assets/'+photo_asset)
+        overrides={}
+        for item in config['Common']['PlayerPhotos'].get('PhotoOverrides',[]):
+            pid,version=item['ID'],item['Version']
+            try: overrides[pid]=read_private(serial,f'files/{pid}_{version}.webp')
+            except (RuntimeError, ValueError): overrides[pid]=None
+        self.photo_pack,self.photo_overrides=photo_pack,overrides
+        self.commentary_voices=commentary.voices(native);self.commentary_aliases=commentary.aliases(native);self.native_library=native
+        self.commentary_field['values']=(commentary.DEFAULT,*self.commentary_voices)
+        self.serial,self.profile,self.catalog,self.raw,self.offsets=serial,profile,catalog,raw,offsets
+        self.team_catalog=teams;self.native_teams=native_teams;self.native_team_blob=native_team_blob;self.native_links_blob=native_links_blob
+        return f'Đã kết nối. Có {len(profile["Prf"]["DrT"]["Man"]["LU"])} cầu thủ trong đội.'
+
+    def reset_drafts(self):
+        self.drafts.clear();self.current_pid=None;self.original_form=None;self.selected_group=None
+        self.title_player.config(text='Chọn một cầu thủ');self.pending_label.set('0 cầu thủ chờ áp dụng');self.fill_list();self.fill_all_list();self.fill_teams();self.update_owned_fields();self.draw_player_preview()
+
+    def fill_teams(self):
+        if self.catalog is None:return
+        patterns={}
+        for team in self.native_teams.values():
+            if len(team['players']) >= 11:
+                patterns.setdefault(team['formation'],set()).add(tuple(p['slot'] for p in team['players'][:11]))
+        codes=sorted(set(range(28)) | set(patterns))
+        labels={3:'4-2-3-1',20:'3-5-2'}
+        self.formation_picker['values']=[f'{code} - {labels.get(code,"Sơ đồ theo mã")}'+(' (chưa có mẫu)' if len(patterns.get(code,())) != 1 else ' (chưa kiểm thử)' if code not in (3,20) else '') for code in codes]
+        names=self.team_catalog.get('names',{});ids=set(map(int,names)) | set(self.native_teams)
+        for item in self.catalog['players'].values():ids.update(item.get('native_teams',[]))
+        term=search_text(self.team_search.get())
+        rows=sorted((search_text(names.get(str(t),f'Đội ID {t}')),t) for t in ids if term in search_text(names.get(str(t),f'Đội ID {t}')) or term in str(t))
+        self.team_list.delete(0,'end');self.team_players.delete(0,'end');self.team_info.set('Chọn một đội');self.team_player_ids=[];self.team_ids=[t for _,t in rows]
+        for _,tid in rows:self.team_list.insert('end',f'{names.get(str(tid),f"Đội ID {tid}")}  ·  {tid}')
+
+    def selected_team(self,event=None):
+        if not self.team_list.curselection():return
+        tid=self.team_ids[self.team_list.curselection()[0]];rows=[];team=self.native_teams.get(tid)
+        self.player_view.pack_forget();self.team_view.pack(fill='both',expand=True)
+        self.team_title.config(text=self.team_catalog.get('names',{}).get(str(tid),f'Đội ID {tid}'))
+        if team is None:
+            self.team_info.set('Chưa có bản ghi đội trong dữ liệu native.');self.team_details.set(f'ID đội: {tid}\nChưa có bản ghi đội trong dữ liệu native.');self.team_players.delete(0,'end');self.team_player_ids=[];return
+        self.team_info.set(f'Mã sơ đồ: {team["formation"]} (chưa đối chiếu tên) · {len(team["players"])} cầu thủ')
+        formation={3:'4-2-3-1',20:'3-5-2'}.get(team['formation'],f'Mã {team["formation"]} (chưa xác minh)')
+        self.team_details.set(f'ID đội: {tid}\nSơ đồ: {formation}\nSố cầu thủ: {len(team["players"])}')
+        for label in self.formation_picker['values']:
+            if label.startswith(f'{team["formation"]} - '):self.team_formation.set(label);break
+        for index,entry in enumerate(team['players']):
+            pid=entry['pid']
+            if pid not in self.offsets or str(pid) not in self.catalog['players']:continue
+            off=self.offsets[pid];draft=self.drafts.get(pid)
+            name=(draft['first']+' '+draft['last']) if draft else (read_name(self.raw,off,32)+' '+read_name(self.raw,off+32,48)).strip()
+            rows.append((pid,f'{"Đá chính" if index < 11 else "Dự bị"} · VT {entry["slot"]} · áo {entry["shirt"]} · {name} · {pid}'))
+        self.team_players.delete(0,'end');self.team_player_ids=[pid for pid,_ in rows]
+        for _,label in rows:self.team_players.insert('end',label)
+
+    def show_team_lineup(self):
+        if not self.team_list.curselection() or not self.team_player_ids:
+            messagebox.showinfo('Chọn đội','Hãy chọn đội có dữ liệu cầu thủ.');return
+        self.lineup_window.deiconify();self.lineup_window.lift()
+
+    def selected_team_player(self,event=None):
+        if len(self.team_players.curselection()) == 1:
+            self.lineup_window.withdraw();self.select_player(self.team_player_ids[self.team_players.curselection()[0]])
+
+    def swap_team_players(self):
+        if self.drafts:
+            messagebox.showwarning('Cầu thủ chưa lưu','Hãy áp dụng hoặc bỏ thay đổi cầu thủ trước khi đổi đội hình.');return
+        selected=self.team_players.curselection()
+        if len(selected)!=2 or not self.team_list.curselection():
+            messagebox.showinfo('Chọn cầu thủ','Giữ Ctrl và chọn một cầu thủ đá chính cùng một cầu thủ dự bị.');return
+        tid=self.team_ids[self.team_list.curselection()[0]]
+        try:
+            new_links=team_data.swap_lineup(self.native_team_blob,self.native_links_blob,tid,*(self.team_player_ids[i] for i in selected))
+        except ValueError as e:
+            messagebox.showerror('Không thể đổi đội hình',str(e));return
+        def work():
+            serial=device()
+            if serial!=self.serial:raise ValueError('Điện thoại đã thay đổi; hãy kết nối lại.')
+            adb(serial,'shell','am','force-stop',PACKAGE)
+            teams=read_private(serial,'files/teams.dat');links=read_private(serial,'files/teamplayerlinks.dat')
+            if teams!=self.native_team_blob or links!=self.native_links_blob:
+                raise ValueError('Dữ liệu đội đã thay đổi. Hãy kết nối lại.')
+            backup=ROOT/'backups'/datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f');backup.mkdir(parents=True)
+            (backup/'teams.dat').write_bytes(teams);(backup/'teamplayerlinks.dat').write_bytes(links)
+            try:
+                write_private(serial,'files/teamplayerlinks.dat',new_links)
+            except Exception:
+                write_private(serial,'files/teamplayerlinks.dat',links)
+                raise
+            self.native_links_blob=new_links;self.native_teams=team_data.read_tables(teams,new_links)
+            adb(serial,'shell','monkey','-p',PACKAGE,'-c','android.intent.category.LAUNCHER','1')
+            return f'Đã áp dụng đội hình. Bản sao lưu: {backup}'
+        self.run(work)
+
+    def change_team_formation(self):
+        if self.drafts:
+            messagebox.showwarning('Cầu thủ chưa lưu','Hãy áp dụng hoặc bỏ thay đổi cầu thủ trước khi đổi sơ đồ.');return
+        if not self.team_list.curselection():
+            messagebox.showinfo('Chọn đội','Hãy chọn một đội trong danh sách.');return
+        tid=self.team_ids[self.team_list.curselection()[0]]
+        try:
+            formation=int(self.team_formation.get().split(' - ',1)[0])
+            new_teams,new_links=team_data.change_formation(self.native_team_blob,self.native_links_blob,tid,formation)
+        except ValueError as e:
+            messagebox.showerror('Không thể đổi sơ đồ',str(e));return
+        def work():
+            serial=device()
+            if serial!=self.serial:raise ValueError('Điện thoại đã thay đổi; hãy kết nối lại.')
+            adb(serial,'shell','am','force-stop',PACKAGE)
+            teams=read_private(serial,'files/teams.dat');links=read_private(serial,'files/teamplayerlinks.dat')
+            if teams!=self.native_team_blob or links!=self.native_links_blob:
+                raise ValueError('Dữ liệu đội đã thay đổi. Hãy kết nối lại.')
+            backup=ROOT/'backups'/datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f');backup.mkdir(parents=True)
+            (backup/'teams.dat').write_bytes(teams);(backup/'teamplayerlinks.dat').write_bytes(links)
+            try:
+                write_private(serial,'files/teams.dat',new_teams)
+                write_private(serial,'files/teamplayerlinks.dat',new_links)
+            except Exception:
+                write_private(serial,'files/teams.dat',teams);write_private(serial,'files/teamplayerlinks.dat',links)
+                raise
+            self.native_team_blob=new_teams;self.native_links_blob=new_links;self.native_teams=team_data.read_tables(new_teams,new_links)
+            adb(serial,'shell','monkey','-p',PACKAGE,'-c','android.intent.category.LAUNCHER','1')
+            return f'Đã áp dụng sơ đồ. Bản sao lưu: {backup}'
+        self.run(work)
+
+    def fill_list(self):
+        if self.profile is None:return
+        q=self.search.get().casefold(); self.lst.delete(0,'end');self.ids=[]
+        for pid in self.profile['Prf']['DrT']['Man']['LU']:
+            if pid not in self.offsets:continue
+            o=self.offsets[pid]; draft=self.drafts.get(pid);name=(draft['first']+' '+draft['last']) if draft else (read_name(self.raw,o,32)+' '+read_name(self.raw,o+32,48))
+            if q not in name.casefold() and q not in str(pid):continue
+            self.ids.append(pid);self.lst.insert('end',f'{"● " if draft else ""}{name}  ·  {pid}')
+        if self.current_pid in self.ids:self.lst.selection_set(self.ids.index(self.current_pid))
+
+    def fill_all_list(self):
+        if self.catalog is None:return
+        term=search_text(self.all_search.get());names=self.team_catalog.get('names',{});national=set(self.team_catalog.get('national_ids',[]))
+        rows=[]
+        for key,item in self.catalog['players'].items():
+            pid=int(key)
+            if pid not in self.offsets:continue
+            off=self.offsets[pid];draft=self.drafts.get(pid)
+            name=(draft['first']+' '+draft['last']) if draft else (read_name(self.raw,off,32)+' '+read_name(self.raw,off+32,48)).strip()
+            teams=[names.get(str(t),f'Đội ID {t}') for t in item.get('native_teams',[]) if t not in national]
+            team=', '.join(teams) if teams else 'Chưa xác định CLB'
+            if term and term not in search_text(name) and term not in str(pid) and term not in search_text(team):continue
+            rows.append((search_text(name),pid,f'{name}  ·  {team}  ·  {pid}'))
+        rows.sort();self.all_list.delete(0,'end');self.all_ids=[row[1] for row in rows]
+        for _,_,label in rows:self.all_list.insert('end',label)
+
+    def update_owned_fields(self):
+        owned=self.profile is not None and self.current_pid in self.profile['Prf']['DrT']['Man']['LU']
+        for field in self.current_fields:field.configure(state='normal' if owned else 'disabled')
+        self.copy_button.configure(state='normal' if owned else 'disabled')
+
+    def form_values(self):
+        values={k:self.vars[k].get() for k in ('first','last','nickname','avatar','country','height','foot','position','socks','body','face','hair','hair_color','beard','commentary','card_type','card_year')}
+        values.update({k:[v.get() for v in self.statvars[i]] for i,k in enumerate(('base','current','boost'))})
+        return values
+
+    def record_draft(self, *_):
+        if self.loading_form or self.current_pid is None or self.original_form is None:return
+        values=self.form_values()
+        if values == self.original_form:self.drafts.pop(self.current_pid,None)
+        else:self.drafts[self.current_pid]=values
+        self.pending_label.set(f'{len(self.drafts)} cầu thủ chờ áp dụng')
+
+    def selected(self,event=None):
+        if not self.lst.curselection():return
+        self.select_player(self.ids[self.lst.curselection()[0]])
+
+    def selected_all(self,event=None):
+        if self.all_list.curselection():self.select_player(self.all_ids[self.all_list.curselection()[0]])
+
+    def select_player(self,pid):
+        self.team_view.pack_forget();self.player_view.pack(fill='both',expand=True)
+        off=self.offsets[pid]
+        if pid==self.current_pid:return
+        item=self.catalog['players'][str(pid)]
+        p=next((x for x in self.profile['Prf']['PrPs']['PrPl'] if x['PID']==pid and 1 in x['PPt']),item['profile']); base=item['profile']['PSt']
+        self.selected_group = p['PGP']
+        country=struct.unpack_from('<H',self.raw,off+116)[0]
+        foot = self.raw[off+151]
+        position=self.raw[off+146]
+        socks=self.raw[off+173] & 3
+        body=body_type(struct.unpack_from('<I',self.raw,off+176)[0])
+        face=struct.unpack_from('<H',self.raw,off+122)[0]
+        hair=struct.unpack_from('<H',self.raw,off+118)[0]
+        color=struct.unpack_from('<H',self.raw,off+120)[0]
+        beard=self.raw[off+125]
+        values={'first':read_name(self.raw,off,32),'last':read_name(self.raw,off+32,48),'nickname':read_name(self.raw,off+80,32),'avatar':'','country':f'{country} - {COUNTRIES[country]}' if country in COUNTRIES else str(country),'height':struct.unpack_from('<H',self.raw,off+142)[0],'foot':f'{foot} - {FEET[foot]}' if foot in FEET else str(foot),'position':f'{position} - {POSITIONS[position][0]}' if position in POSITIONS else str(position),'socks':f'{socks} - {SOCKS[socks]}','body':f'{body} - {BODY_TYPES[body]}','face':f'{face} - Mẫu {face}','hair':f'{hair} - Kiểu {hair}','hair_color':f'{color} - {HAIR_COLORS[color] if color < len(HAIR_COLORS) else "Mã hiện tại"}','beard':f'{beard} - {BEARD_STYLES[beard] if beard < len(BEARD_STYLES) else "Mã hiện tại"}'}
+        source=self.commentary_aliases.get(pid)
+        values['commentary']=next((name for name,voice_id in self.commentary_voices.items() if voice_id==source),commentary.DEFAULT)
+        card_type=struct.unpack_from('<H',self.raw,off+186)[0];card_year=struct.unpack_from('<H',self.raw,off+174)[0]
+        values['card_type']=f'{card_type} - {CARD_TYPES.get(card_type,"Kiểu hiện tại (chỉ giữ nguyên)")}'
+        values['card_year']=str(card_year) if card_year else ''
+        original={k:str(v) for k,v in values.items()}
+        original.update({k:[str(v) for v in arr] for k,arr in zip(('base','current','boost'),(base,p['PSt'],p['FSt']))})
+        self.current_pid=pid;self.original_form=original
+        values=self.drafts.get(pid,original);self.loading_form=True
+        owned=pid in self.profile['Prf']['DrT']['Man']['LU']
+        self.title_player.config(text=f'{values["first"]} {values["last"]}  ·  ID {pid}' + ('' if owned else '  ·  Chưa thuộc đội'))
+        for k in ('first','last','nickname','avatar','country','height','foot','position','socks','body','face','hair','hair_color','beard','commentary','card_type','card_year'):self.vars[k].set(values[k])
+        for j,key in enumerate(('base','current','boost')):
+            for i,v in enumerate(values[key]):self.statvars[j][i].set(v)
+        self.loading_form=False
+        self.update_owned_fields()
+        self.update_rating()
+        self.draw_player_preview()
+
+    def draw_player_preview(self, *_):
+        if self.loading_form:return
+        c=self.preview;c.delete('all')
+        if self.current_pid is None:
+            c.create_text(235,170,text='Chọn cầu thủ để xem trước',fill='white',font=('Segoe UI',12),width=300)
+            return
+        owned=self.current_pid in self.profile['Prf']['DrT']['Man']['LU']
+        stats=self.statvars[1 if owned else 0]
+        try: rating=str(calculate_rating([int(x.get()) for x in stats],self.selected_group,self.catalog)//100)
+        except (ValueError, TypeError, KeyError, IndexError): rating='—'
+        try: kind=int(self.vars['card_type'].get().split(' - ',1)[0])
+        except ValueError: kind=0
+        try: numeric_rating=int(rating)
+        except ValueError: numeric_rating=0
+        normal_style='legendary_gold' if numeric_rating >= 80 else 'rare' if numeric_rating >= 70 else 'common'
+        style={0:normal_style,1:'classic',2:'toty2025',3:'modern_classic'}.get(kind,'modern_classic')
+        c.create_rectangle(0,0,470,46,fill='#9b9b9b',outline='')
+        c.create_text(16,23,text=(self.vars['first'].get()+' '+self.vars['last'].get()).strip().upper(),fill='white',font=('Segoe UI',18,'bold'),width=438,anchor='w')
+        c.create_rectangle(0,290,470,340,fill='#505050',outline='')
+        c.create_image(355,166,image=self.card_images[style][0])
+        path=self.vars['avatar'].get()
+        key=(self.current_pid,path)
+        if key != self.preview_photo_key:
+            self.preview_photo_key=key;self.preview_image=None
+            try:
+                from PIL import Image, ImageTk
+                if path: source=path
+                elif self.current_pid in self.photo_overrides: source=BytesIO(self.photo_overrides[self.current_pid] or b'')
+                elif self.photo_pack:
+                    slot=avatar_pack.image_slots(self.photo_pack,{self.current_pid},nested=True).get(self.current_pid)
+                    if not slot: raise ValueError('Không có ảnh cầu thủ')
+                    record,start,_=slot;size=struct.unpack_from('<I',self.photo_pack,record+4)[0]
+                    source=BytesIO(self.photo_pack[start:start+size])
+                else: raise ValueError('Không có ảnh cầu thủ')
+                with Image.open(source) as img:
+                    img=img.convert('RGBA');img.thumbnail((115,115),Image.Resampling.LANCZOS)
+                    self.preview_image=ImageTk.PhotoImage(img)
+            except (OSError, ValueError, tk.TclError): pass
+        if self.preview_image: c.create_image(355,144,image=self.preview_image)
+        else: c.create_text(355,144,text='Chưa có ảnh',fill='white',font=('Segoe UI',10))
+        c.create_image(355,166,image=self.card_images[style][1])
+        c.create_polygon(280,74,287,87,302,88,292,99,295,114,280,107,266,114,269,99,258,88,273,87,fill='#5ccf42',outline='#b7ed9d')
+        c.create_text(280,96,text=rating,fill='white',font=('Segoe UI',15,'bold'))
+        short=self.vars['nickname'].get().strip() or self.vars['last'].get().strip()
+        c.create_text(355,210,text=short.upper(),fill='#14202b',font=('Segoe UI',12,'bold'),width=155)
+        position=self.vars['position'].get().split(' - ',1)[-1].split(' · ',1)[0]
+        country=self.vars['country'].get().split(' - ',1)[-1]
+        c.create_text(355,231,text=f'{country}  ·  {position}',fill='#122538',font=('Segoe UI',8,'bold'),width=155)
+        for i,(label,index) in enumerate((('SPE',2),('ACC',3),('STA',1),('STR',0),('CON',4),('PAS',5),('SHO',6),('TAC',7))):
+            x=32+(i%4)*58;y=71+(i//4)*94
+            try:
+                number=int(stats[index].get())//10;value=str(number)
+                color='#56c8c2' if number >= 90 else '#65cf52' if number >= 70 else '#f6be43' if number >= 60 else '#e45955'
+            except ValueError: value='—';color='white'
+            c.create_text(x,y,text=label,fill='white',font=('Segoe UI',11,'bold'))
+            c.create_oval(x-24,y+13,x+24,y+61,fill='#090909',outline='')
+            c.create_text(x,y+37,text=value,fill=color,font=('Segoe UI',17,'bold'))
+        c.create_text(15,302,text='Chiều cao',fill='white',anchor='w',font=('Segoe UI',9))
+        c.create_text(15,323,text=(self.vars['height'].get() or '—')+' cm',fill='white',anchor='w',font=('Segoe UI',14,'bold'))
+        c.create_text(122,302,text='Chân thuận',fill='white',anchor='w',font=('Segoe UI',9))
+        c.create_text(122,323,text=self.vars['foot'].get().split(' - ',1)[-1] or '—',fill='white',anchor='w',font=('Segoe UI',12,'bold'),width=110)
+        c.create_text(455,323,text='Hiện tại' if owned else 'Gốc',fill='#dddddd',anchor='e',font=('Segoe UI',9))
+
+    def choose_avatar(self):
+        if self.current_pid is None:
+            messagebox.showinfo('Chọn cầu thủ', 'Hãy chọn cầu thủ trước khi chọn ảnh.')
+            return
+        path = filedialog.askopenfilename(title='Chọn ảnh đại diện', filetypes=[('Ảnh', '*.png *.jpg *.jpeg *.webp'), ('Tất cả tệp', '*.*')])
+        if path:
+            try: prepare_avatar(path)
+            except Exception as e:
+                messagebox.showerror('Ảnh không hợp lệ', str(e)); return
+            self.vars['avatar'].set(path)
+
+    def card_type_changed(self, event=None):
+        kind=int(self.vars['card_type'].get().split(' - ',1)[0])
+        if kind==0:self.vars['card_year'].set('')
+        elif not self.vars['card_year'].get().strip():self.vars['card_year'].set(str(datetime.date.today().year))
+
+    def show_commentary_picker(self):
+        window=tk.Toplevel(self);window.title('Tìm tên bình luận tiếng Anh');window.geometry('420x500')
+        query=tk.StringVar();ttk.Entry(window,textvariable=query).pack(fill='x',padx=10,pady=8)
+        choices=tk.Listbox(window,exportselection=False);choices.pack(fill='both',expand=True,padx=10)
+        def refresh(*_):
+            term=search_text(query.get());choices.delete(0,'end')
+            for name in (commentary.DEFAULT,*self.commentary_voices):
+                if term in search_text(name):choices.insert('end',name)
+        def select(*_):
+            if choices.curselection():
+                self.vars['commentary'].set(choices.get(choices.curselection()[0]));window.destroy()
+        query.trace_add('write',refresh);choices.bind('<Double-Button-1>',select)
+        ttk.Button(window,text='Chọn',command=select).pack(pady=8);refresh()
+
+    def draw_body_preview(self, *_):
+        self.body_preview.delete('all')
+        try: body = int(self.vars['body'].get().split(' - ', 1)[0]); width = (16, 12, 21)[body]
+        except (ValueError, IndexError): return
+        c = self.body_preview
+        c.create_oval(42, 3, 56, 17, fill='#526b7c', outline='')
+        c.create_polygon(49-width, 22, 49+width, 22, 59, 53, 39, 53, fill='#526b7c', outline='')
+        c.create_line(49-width+2, 24, 49-width-4, 49, fill='#526b7c', width=6)
+        c.create_line(49+width-2, 24, 49+width+4, 49, fill='#526b7c', width=6)
+        c.create_line(44, 52, 42, 73, fill='#526b7c', width=7)
+        c.create_line(54, 52, 56, 73, fill='#526b7c', width=7)
+        c.create_text(49, 85, text='Minh họa', fill='#505050', font=('Segoe UI', 8))
+
+    def show_face_gallery(self):
+        window = tk.Toplevel(self)
+        window.title('Ảnh đầu tham khảo từ game')
+        ttk.Label(window, text='Ảnh của mục chỉnh huấn luyện viên. Chưa xác minh ảnh cùng số có khớp mã cầu thủ; mặt riêng có thể không đổi.', wraplength=760).grid(row=0, column=0, columnspan=7, padx=10, pady=8)
+        window.face_images = []
+        for number in range(13):
+            try:
+                picture = tk.PhotoImage(file=str(ROOT / 'images' / f'headtype{number}.png'))
+                window.face_images.append(picture)
+                button = ttk.Button(window, image=picture, text=f'Chọn mã {number}', compound='top', command=lambda n=number: (self.vars['face'].set(f'{n} - Mẫu {n}'), window.destroy()))
+            except tk.TclError:
+                button = ttk.Button(window, text=f'Chọn mã {number} (thiếu ảnh)', command=lambda n=number: (self.vars['face'].set(f'{n} - Mẫu {n}'), window.destroy()))
+            button.grid(row=1 + number // 7, column=number % 7, padx=2, pady=2)
+
+    def show_style_gallery(self, kind):
+        is_hair = kind == 'hair'
+        window = tk.Toplevel(self)
+        window.title('Ảnh tham khảo kiểu tóc' if is_hair else 'Ảnh tham khảo kiểu râu')
+        window.geometry('850x590')
+        message = 'Ảnh trích từ mục chỉnh huấn luyện viên; chưa xác minh ảnh cùng số khớp kiểu cầu thủ. Kiểu 29 chưa có ảnh.' if is_hair else 'Ảnh trích từ mục chỉnh huấn luyện viên; ngoài mã 0, chưa xác minh ảnh và tên có khớp kiểu râu cầu thủ.'
+        ttk.Label(window, text=message, wraplength=800).pack(fill='x', padx=10, pady=8)
+        panel = ttk.Frame(window); panel.pack(fill='both', expand=True)
+        canvas = tk.Canvas(panel, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(panel, orient='vertical', command=canvas.yview)
+        scrollbar.pack(side='right', fill='y'); canvas.pack(side='left', fill='both', expand=True)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        grid = ttk.Frame(canvas)
+        canvas.create_window((0, 0), window=grid, anchor='nw')
+        grid.bind('<Configure>', lambda _:canvas.configure(scrollregion=canvas.bbox('all')))
+        window.style_images = []
+        for number in range(32 if is_hair else len(BEARD_STYLES)):
+            label = f'{number} - Kiểu {number}' if is_hair else f'{number} - {BEARD_STYLES[number]}'
+            def select(value=label):
+                self.vars[kind].set(value)
+                window.destroy()
+            try:
+                picture = tk.PhotoImage(file=str(ROOT / 'images' / f'{kind}{number}.png'))
+                window.style_images.append(picture)
+                button = ttk.Button(grid, image=picture, text=str(number), compound='top', command=select)
+            except tk.TclError:
+                button = ttk.Button(grid, text=f'{number}\nChưa có ảnh', command=select)
+            button.grid(row=number // 8, column=number % 8, padx=2, pady=2, sticky='nsew')
+            button.bind('<MouseWheel>', lambda e:canvas.yview_scroll(-int(e.delta / 120), 'units'))
+        canvas.bind('<MouseWheel>', lambda e:canvas.yview_scroll(-int(e.delta / 120), 'units'))
+
+    def show_country_picker(self):
+        window = tk.Toplevel(self)
+        window.title('Tìm quốc gia')
+        window.geometry('440x500')
+        query = tk.StringVar()
+        search = ttk.Entry(window, textvariable=query)
+        search.pack(fill='x', padx=10, pady=10)
+        results = tk.Listbox(window, exportselection=False)
+        results.pack(fill='both', expand=True, padx=10)
+        def refresh(*_):
+            value = search_text(query.get().strip())
+            results.delete(0, 'end')
+            for code, name in COUNTRIES.items():
+                if value in search_text(name) or value in str(code):
+                    results.insert('end', f'{code} - {name}')
+        def choose(*_):
+            selected = results.curselection()
+            if selected:
+                self.vars['country'].set(results.get(selected[0]))
+                window.destroy()
+        query.trace_add('write', refresh)
+        results.bind('<Double-Button-1>', choose)
+        results.bind('<Return>', choose)
+        ttk.Button(window, text='Chọn quốc gia', command=choose).pack(pady=10)
+        refresh()
+        search.focus_set()
+
+    def position_changed(self, *_):
+        try:
+            code=int(self.vars['position'].get().split(' - ',1)[0])
+            self.selected_group=POSITIONS[code][1]
+        except (ValueError, KeyError):
+            self.selected_group=None
+        self.update_rating()
+
+    def update_rating(self, *_):
+        if self.selected_group is None or self.catalog is None:
+            return
+        for group, field in ((0,'rating'), (1,'current_rating')):
+            try:
+                values = [int(v.get()) for v in self.statvars[group]]
+                raw = calculate_rating(values, self.selected_group, self.catalog)
+                self.vars[field].set(str(raw) if group == 0 else f'{raw // 100}  (thô: {raw})')
+            except (ValueError, KeyError, IndexError):
+                self.vars[field].set('—')
+
+    def copy_base(self):
+        if self.selected_group is None:
+            return
+        for source, target in zip(self.statvars[0], self.statvars[1]):
+            target.set(source.get())
+
+    def apply(self):
+        if not self.drafts:
+            messagebox.showinfo('Chưa có thay đổi','Hãy chỉnh ít nhất một cầu thủ trước khi áp dụng.');return
+        edits=copy.deepcopy(self.drafts)
+        try:
+            prepare_batch(self.profile,self.catalog,self.raw,self.offsets,edits)
+            paths={pid:values['avatar'] for pid,values in edits.items() if values['avatar']}
+            images={pid:prepare_avatar(path) for pid,path in paths.items()}
+        except Exception as e: messagebox.showerror('Dữ liệu không hợp lệ',str(e));return
+        def work():
+            serial=device()
+            if serial!=self.serial:raise ValueError('Điện thoại đã thay đổi; hãy kết nối lại.')
+            adb(serial,'shell','am','force-stop',PACKAGE)
+            profile_bytes=read_private(serial,PROFILE); current_bytes=read_private(serial,'files/players.dat')
+            if json.loads(profile_bytes)!=self.profile or current_bytes!=zlib.compress(self.raw,9) and zlib.decompress(current_bytes)!=self.raw:
+                raise ValueError('Dữ liệu trên điện thoại đã thay đổi. Hãy kết nối lại trước khi sửa.')
+            apk=ensure_apk(serial)
+            with zipfile.ZipFile(apk) as z:
+                catalog=json.loads(z.read(CATALOG))
+                native=z.read(commentary.LIBRARY)
+                if images:
+                    config=json.loads(z.read(CONFIG))
+            if catalog!=self.catalog:raise ValueError('APK đã thay đổi. Hãy kết nối lại.')
+            if native!=self.native_library:raise ValueError('Thư viện game đã thay đổi. Hãy kết nối lại.')
+            aliases=dict(self.commentary_aliases)
+            for pid,values in edits.items():
+                choice=values.get('commentary',commentary.DEFAULT)
+                if choice==commentary.DEFAULT:aliases.pop(pid,None)
+                elif choice in self.commentary_voices:aliases[pid]=self.commentary_voices[choice]
+                else:raise ValueError('Tên bình luận đã chọn không hợp lệ.')
+            new_native=commentary.patch_library(native,aliases) if aliases!=self.commentary_aliases else None
+            new_profile,new_catalog,new_players=prepare_batch(json.loads(profile_bytes),catalog,self.raw,self.offsets,edits)
+            def available(path):
+                adb_exe = ROOT / 'runtime' / 'platform-tools' / 'adb.exe'
+                result=subprocess.run([str(adb_exe) if adb_exe.exists() else 'adb','-s',serial,'shell','run-as',PACKAGE,'test','-e',path],stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                if result.returncode not in (0,1) or result.stderr.strip():raise RuntimeError('Không kiểm tra được tệp ảnh trên điện thoại.')
+                return result.returncode==1
+            config_assets={}
+            photo_paths={}
+            if images:
+                new_config,photo_paths=photo_override_plan(config,images,available)
+                config_assets[CONFIG]=json.dumps(new_config,ensure_ascii=False,separators=(',',':')).encode()
+            backup=ROOT/'backups'/datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f');backup.mkdir(parents=True)
+            (backup/'profile.json').write_bytes(profile_bytes);(backup/'players.dat').write_bytes(current_bytes)
+            shutil.copy2(apk,backup/'original.apk')
+            signed=rebuild(apk,new_catalog,new_players,native_library=new_native,extra_assets=config_assets)
+            written=[];installed=False
+            try:
+                for pid,path in photo_paths.items():
+                    written.append(path)
+                    write_private(serial,path,images[pid])
+                adb(serial,'install','-r',str(signed));installed=True
+                write_private(serial,PROFILE,json.dumps(new_profile,ensure_ascii=False,separators=(',',':')).encode())
+                write_private(serial,'files/players.dat',new_players)
+            except Exception:
+                if installed:
+                    adb(serial,'install','-r',str(backup/'original.apk'))
+                    write_private(serial,PROFILE,profile_bytes);write_private(serial,'files/players.dat',current_bytes)
+                for path in written:adb(serial,'shell','run-as',PACKAGE,'rm','-f',path)
+                raise
+            shutil.copy2(signed,apk)
+            adb(serial,'shell','monkey','-p',PACKAGE,'-c','android.intent.category.LAUNCHER','1')
+            self.profile=new_profile; self.catalog=new_catalog; self.raw,self.offsets=parse_table(new_players)
+            self.photo_overrides.update(images);self.preview_photo_key=None
+            self.commentary_aliases=aliases;self.native_library=new_native if new_native is not None else native
+            return f'Đã áp dụng {len(edits)} cầu thủ. Bản sao lưu: {backup}'
+        self.run(work)
+
+
+if __name__ == '__main__':
+    App().mainloop()
