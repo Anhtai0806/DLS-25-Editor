@@ -11,7 +11,7 @@ import subprocess
 import threading
 import tempfile
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 import zipfile
 import zlib
 import uuid
@@ -20,6 +20,8 @@ from io import BytesIO
 import avatar_pack
 import commentary
 import team_data
+import team_names
+import team_logo
 from countries import COUNTRIES
 
 ROOT = Path(__file__).resolve().parent
@@ -35,7 +37,7 @@ CONFIG = 'assets/droicer/offline26/config26.json'
 TEAMS = 'assets/droicer/offline26/team-catalog25.json'
 NATIVE_TEAMS = 'assets/droicer/test-catalog26/teams.dat'
 TEAM_LINKS = 'assets/droicer/test-catalog26/teamplayerlinks.dat'
-STATS = ('Sức mạnh', 'Thể lực', 'Tốc độ', 'Tăng tốc', 'Kiểm soát', 'Chuyền', 'Sút', 'Tắc bóng', 'Phản xạ (GK)', 'Bắt bóng (GK)')
+STATS = ('Sức mạnh', 'Thể lực', 'Tốc độ', 'Tăng tốc', 'Kiểm soát', 'Chuyền', 'Sút', 'Tắc bóng', 'Phản xạ', 'Bắt bóng')
 STAT_DISPLAY_ORDER = (2, 3, 1, 0, 4, 5, 6, 7, 8, 9)
 NATIVE_ORDER = (3, 2, 1, 0, 7, 4, 6, 5, 8, 9)
 FEET = {0:'Trái', 1:'Phải', 2:'Hai chân, ưu tiên trái', 3:'Hai chân, ưu tiên phải'}
@@ -413,7 +415,7 @@ class App(tk.Tk):
         super().__init__(); self.title('DLS25 Debug · Sửa cầu thủ')
         self.geometry(f'{min(1700,self.winfo_screenwidth()-40)}x{min(900,self.winfo_screenheight()-80)}'); self.minsize(1200, 650)
         self.serial = None; self.profile = None; self.catalog = None; self.raw = None; self.offsets = None; self.ids = []; self.all_ids = []; self.team_catalog = {}; self.native_teams = {}; self.vars = {}; self.busy = False
-        self.drafts = {}; self.current_pid = None; self.original_form = None; self.loading_form = False; self.edit_widgets = []
+        self.drafts = {}; self.team_drafts = {}; self.draft_team_blob = None; self.draft_links_blob = None; self.current_pid = None; self.original_form = None; self.loading_form = False; self.edit_widgets = []
         self.commentary_voices = {}; self.commentary_aliases = {}; self.native_library = None
         self.photo_pack = None; self.photo_overrides = {}; self.preview_image = None; self.preview_photo_key = None
         self.protocol('WM_DELETE_WINDOW', self.close)
@@ -449,13 +451,15 @@ class App(tk.Tk):
         self.team_title=ttk.Label(self.team_view,text='Chọn một đội',font=('Segoe UI',18,'bold'));self.team_title.pack(anchor='w')
         self.team_details=tk.StringVar(value='');ttk.Label(self.team_view,textvariable=self.team_details,font=('Segoe UI',11),wraplength=700).pack(anchor='w',pady=(8,12))
         team_actions=ttk.Frame(self.team_view);team_actions.pack(anchor='w',pady=(0,20))
-        ttk.Button(team_actions,text='Sửa logo (chưa hỗ trợ)',state='disabled').pack(side='left',padx=(0,8))
-        ttk.Button(team_actions,text='Sửa tên (chưa hỗ trợ)',state='disabled').pack(side='left',padx=(0,8))
+        logo_button=ttk.Button(team_actions,text='Sửa logo',command=self.change_team_logo);logo_button.pack(side='left',padx=(0,8));self.edit_widgets.append((logo_button,'normal'))
+        logo_url_button=ttk.Button(team_actions,text='Logo từ URL',command=lambda:self.change_team_logo(from_url=True));logo_url_button.pack(side='left',padx=(0,8));self.edit_widgets.append((logo_url_button,'normal'))
+        name_button=ttk.Button(team_actions,text='Sửa tên',command=self.rename_team);name_button.pack(side='left',padx=(0,8));self.edit_widgets.append((name_button,'normal'))
         lineup_button=ttk.Button(team_actions,text='Sửa đội hình',command=self.show_team_lineup);lineup_button.pack(side='left');self.edit_widgets.append((lineup_button,'normal'))
         ttk.Label(self.team_view,text='Sơ đồ đội bóng',font=('Segoe UI',12,'bold')).pack(anchor='w')
         self.team_formation=tk.StringVar(value='3 - 4-2-3-1')
         self.formation_picker=ttk.Combobox(self.team_view,textvariable=self.team_formation,state='readonly',width=38);self.formation_picker.pack(anchor='w',pady=(6,8));self.edit_widgets.append((self.formation_picker,'readonly'))
-        formation_button=ttk.Button(self.team_view,text='Áp dụng sơ đồ',command=self.change_team_formation);formation_button.pack(anchor='w');self.edit_widgets.append((formation_button,'normal'))
+        self.formation_picker.bind('<MouseWheel>', lambda event: 'break')
+        formation_button=ttk.Button(self.team_view,text='Lưu nháp sơ đồ',command=self.change_team_formation);formation_button.pack(anchor='w');self.edit_widgets.append((formation_button,'normal'))
         ttk.Label(self.team_view,text='Sơ đồ giữ thứ tự 11 cầu thủ và có thể xếp họ trái vị trí. Các mã chưa có mẫu không thể áp dụng.',wraplength=650).pack(anchor='w',pady=(10,0))
         self.lineup_window=tk.Toplevel(self.team_view);self.lineup_window.title('Sửa đội hình');self.lineup_window.withdraw();self.lineup_window.protocol('WM_DELETE_WINDOW',self.lineup_window.withdraw)
         ttk.Label(self.lineup_window,text='Giữ Ctrl để chọn một cầu thủ đá chính và một cầu thủ dự bị cùng mã vị trí.',wraplength=540,padding=10).pack(anchor='w')
@@ -475,7 +479,7 @@ class App(tk.Tk):
             for suffix in ('bc','border_bc'):
                 with Image.open(ROOT/'images'/f'card_{style}_{suffix}.png') as img:
                     self.card_images[style].append(ImageTk.PhotoImage(img.resize((280,280),Image.Resampling.LANCZOS)))
-        self.save = ttk.Button(right_panel,text='Sao lưu và áp dụng tất cả',command=self.apply,state='disabled'); self.save.pack(side='bottom',anchor='e',pady=(8,0))
+        self.save = ttk.Button(left,text='Sao lưu và áp dụng tất cả',command=self.apply,state='disabled'); self.save.pack(side='bottom',anchor='e',pady=(8,0))
         self.form_canvas = tk.Canvas(right_panel, highlightthickness=0)
         horizontal=ttk.Scrollbar(right_panel,orient='horizontal',command=self.form_canvas.xview);horizontal.pack(side='bottom',fill='x')
         scrollbar = ttk.Scrollbar(right_panel, orient='vertical', command=self.form_canvas.yview)
@@ -567,7 +571,8 @@ class App(tk.Tk):
         self.current_fields=[]
         self.pst_widgets=[]
         for row, i in enumerate(STAT_DISPLAY_ORDER, start=1):
-            ttk.Label(stats,text=STATS[i]).grid(row=row,column=0,sticky='w',padx=8,pady=3)
+            name = STATS[i]
+            ttk.Label(stats,text=name).grid(row=row,column=0,sticky='w',padx=8,pady=3)
             for j in range(2):
                 field=ttk.Entry(stats,textvariable=self.statvars[j][i],width=14);field.grid(row=row,column=j+1,padx=8,pady=3);self.edit_widgets.append((field,'normal'))
                 if j: self.current_fields.append(field);self.pst_widgets.append(field)
@@ -612,11 +617,11 @@ class App(tk.Tk):
     def close(self):
         if self.busy:
             messagebox.showwarning('Đang xử lý','Hãy đợi thao tác hoàn tất trước khi đóng ứng dụng.')
-        elif not self.drafts or messagebox.askyesno('Chưa áp dụng','Bạn có thay đổi chưa áp dụng. Đóng ứng dụng và bỏ các thay đổi này?'):
+        elif not (self.drafts or self.team_drafts) or messagebox.askyesno('Chưa áp dụng','Bạn có thay đổi chưa áp dụng. Đóng ứng dụng và bỏ các thay đổi này?'):
             self.destroy()
 
     def connect_device(self):
-        if self.drafts and not messagebox.askyesno('Chưa áp dụng','Kết nối lại sẽ bỏ các thay đổi chưa áp dụng. Tiếp tục?'):
+        if (self.drafts or self.team_drafts) and not messagebox.askyesno('Chưa áp dụng','Kết nối lại sẽ bỏ các thay đổi chưa áp dụng. Tiếp tục?'):
             return
         self.run(self.load)
 
@@ -642,19 +647,30 @@ class App(tk.Tk):
         return f'Đã kết nối. Có {len(profile["Prf"]["DrT"]["Man"]["LU"])} cầu thủ trong đội.'
 
     def reset_drafts(self):
+        self.team_drafts.clear();self.draft_team_blob=None;self.draft_links_blob=None
         self.drafts.clear();self.current_pid=None;self.original_form=None;self.selected_group=None
-        self.title_player.config(text='Chọn một cầu thủ');self.pending_label.set('0 cầu thủ chờ áp dụng');self.fill_list();self.fill_all_list();self.fill_teams();self.update_owned_fields();self.draw_player_preview()
+        self.title_player.config(text='Chọn một cầu thủ');self.update_pending();self.fill_list();self.fill_all_list();self.fill_teams();self.update_owned_fields();self.draw_player_preview()
+
+    def update_pending(self):
+        self.pending_label.set(f'{len(self.drafts)} cầu thủ · {len(self.team_drafts)} đội chờ lưu')
+
+    def team_names_preview(self):
+        names=dict(self.team_catalog.get('names',{}))
+        names.update({str(tid):values['name'] for tid,values in self.team_drafts.items() if 'name' in values})
+        return names
+
+    def stage_team_tables(self, tid, teams, links):
+        self.draft_team_blob,self.draft_links_blob=teams,links
+        self.native_teams=team_data.read_tables(teams,links)
+        self.team_drafts.setdefault(tid,{})['lineup']=True
+        self.update_pending();self.selected_team()
+        self.status.set('Đã lưu nháp đội bóng. Bấm Sao lưu và áp dụng để lưu vào game.')
 
     def fill_teams(self):
         if self.catalog is None:return
-        patterns={}
-        for team in self.native_teams.values():
-            if len(team['players']) >= 11:
-                patterns.setdefault(team['formation'],set()).add(tuple(p['slot'] for p in team['players'][:11]))
-        codes=sorted(set(range(28)) | set(patterns))
-        labels={3:'4-2-3-1',20:'3-5-2'}
-        self.formation_picker['values']=[f'{code} - {labels.get(code,"Sơ đồ theo mã")}'+(' (chưa có mẫu)' if len(patterns.get(code,())) != 1 else ' (chưa kiểm thử)' if code not in (3,20) else '') for code in codes]
-        names=self.team_catalog.get('names',{});ids=set(map(int,names)) | set(self.native_teams)
+        self.formation_picker['values']=[f'{code} - {team_data.formation_name(code)}' for code in sorted(team_data.formation_patterns(self.native_teams))]
+        self.team_formation.set('')
+        names=self.team_names_preview();ids=set(map(int,names)) | set(self.native_teams)
         for item in self.catalog['players'].values():ids.update(item.get('native_teams',[]))
         term=search_text(self.team_search.get())
         rows=sorted((search_text(names.get(str(t),f'Đội ID {t}')),t) for t in ids if term in search_text(names.get(str(t),f'Đội ID {t}')) or term in str(t))
@@ -664,12 +680,15 @@ class App(tk.Tk):
     def selected_team(self,event=None):
         if not self.team_list.curselection():return
         tid=self.team_ids[self.team_list.curselection()[0]];rows=[];team=self.native_teams.get(tid)
+        codes=sorted(team_data.formation_patterns(self.native_teams)) if team and len(team['players'])>=11 else []
+        self.formation_picker['values']=[f'{code} - {team_data.formation_name(code)}' for code in codes]
+        self.team_formation.set('')
         self.player_view.pack_forget();self.team_view.pack(fill='both',expand=True)
-        self.team_title.config(text=self.team_catalog.get('names',{}).get(str(tid),f'Đội ID {tid}'))
+        self.team_title.config(text=self.team_names_preview().get(str(tid),f'Đội ID {tid}'))
         if team is None:
             self.team_info.set('Chưa có bản ghi đội trong dữ liệu native.');self.team_details.set(f'ID đội: {tid}\nChưa có bản ghi đội trong dữ liệu native.');self.team_players.delete(0,'end');self.team_player_ids=[];return
-        self.team_info.set(f'Mã sơ đồ: {team["formation"]} (chưa đối chiếu tên) · {len(team["players"])} cầu thủ')
-        formation={3:'4-2-3-1',20:'3-5-2'}.get(team['formation'],f'Mã {team["formation"]} (chưa xác minh)')
+        formation=team_data.formation_name(team['formation'])
+        self.team_info.set(f'Sơ đồ: {formation} · {len(team["players"])} cầu thủ')
         self.team_details.set(f'ID đội: {tid}\nSơ đồ: {formation}\nSố cầu thủ: {len(team["players"])}')
         for label in self.formation_picker['values']:
             if label.startswith(f'{team["formation"]} - '):self.team_formation.set(label);break
@@ -687,70 +706,66 @@ class App(tk.Tk):
             messagebox.showinfo('Chọn đội','Hãy chọn đội có dữ liệu cầu thủ.');return
         self.lineup_window.deiconify();self.lineup_window.lift()
 
+    def rename_team(self):
+        if not self.team_list.curselection():
+            messagebox.showinfo('Chọn đội','Hãy chọn một đội trong danh sách.');return
+        tid=self.team_ids[self.team_list.curselection()[0]]
+        name=simpledialog.askstring('Sửa tên đội','Tên mới (tối đa 40 đơn vị UTF-16):',initialvalue=self.team_names_preview().get(str(tid),''),parent=self)
+        if name is None:return
+        name=name.strip()
+        if not name or '\0' in name or len(name.encode('utf-16le'))>80:
+            messagebox.showerror('Tên không hợp lệ','Hãy nhập tên không rỗng, tối đa 40 đơn vị UTF-16.');return
+        self.team_drafts.setdefault(tid,{})['name']=name
+        self.update_pending();self.fill_teams()
+        self.team_list.selection_set(self.team_ids.index(tid));self.selected_team()
+        self.status.set('Đã lưu nháp tên đội. Bấm Sao lưu và áp dụng để lưu vào game.')
+
+    def change_team_logo(self, from_url=False):
+        if not self.team_list.curselection():
+            messagebox.showinfo('Chọn đội','Hãy chọn một đội trong danh sách.');return
+        tid=self.team_ids[self.team_list.curselection()[0]]
+        if from_url:
+            path=simpledialog.askstring('Logo từ URL','Nhập liên kết trực tiếp đến ảnh logo (http/https):',parent=self)
+        else:
+            path=filedialog.askopenfilename(title='Chọn ảnh logo',filetypes=[('Ảnh','*.png *.jpg *.jpeg *.webp'),('Tất cả','*.*')])
+        if not path:return
+        def work():
+            from PIL import Image
+            data=team_logo.download_image(path).getvalue() if from_url else Path(path).read_bytes()
+            with Image.open(BytesIO(data)) as image:
+                if image.width*image.height>40_000_000:raise ValueError('Ảnh logo quá lớn.')
+                image.verify()
+            self.team_drafts.setdefault(tid,{})['logo']=data
+            self.after(0,self.update_pending)
+            return 'Đã lưu nháp logo. Bấm Sao lưu và áp dụng để lưu vào game.'
+        self.run(work)
+
     def selected_team_player(self,event=None):
         if len(self.team_players.curselection()) == 1:
             self.lineup_window.withdraw();self.select_player(self.team_player_ids[self.team_players.curselection()[0]])
 
     def swap_team_players(self):
-        if self.drafts:
-            messagebox.showwarning('Cầu thủ chưa lưu','Hãy áp dụng hoặc bỏ thay đổi cầu thủ trước khi đổi đội hình.');return
         selected=self.team_players.curselection()
         if len(selected)!=2 or not self.team_list.curselection():
             messagebox.showinfo('Chọn cầu thủ','Giữ Ctrl và chọn một cầu thủ đá chính cùng một cầu thủ dự bị.');return
         tid=self.team_ids[self.team_list.curselection()[0]]
         try:
-            new_links=team_data.swap_lineup(self.native_team_blob,self.native_links_blob,tid,*(self.team_player_ids[i] for i in selected))
+            teams=self.draft_team_blob or self.native_team_blob
+            new_links=team_data.swap_lineup(teams,self.draft_links_blob or self.native_links_blob,tid,*(self.team_player_ids[i] for i in selected))
         except ValueError as e:
             messagebox.showerror('Không thể đổi đội hình',str(e));return
-        def work():
-            serial=device()
-            if serial!=self.serial:raise ValueError('Điện thoại đã thay đổi; hãy kết nối lại.')
-            adb(serial,'shell','am','force-stop',PACKAGE)
-            teams=read_private(serial,'files/teams.dat');links=read_private(serial,'files/teamplayerlinks.dat')
-            if teams!=self.native_team_blob or links!=self.native_links_blob:
-                raise ValueError('Dữ liệu đội đã thay đổi. Hãy kết nối lại.')
-            backup=ROOT/'backups'/datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f');backup.mkdir(parents=True)
-            (backup/'teams.dat').write_bytes(teams);(backup/'teamplayerlinks.dat').write_bytes(links)
-            try:
-                write_private(serial,'files/teamplayerlinks.dat',new_links)
-            except Exception:
-                write_private(serial,'files/teamplayerlinks.dat',links)
-                raise
-            self.native_links_blob=new_links;self.native_teams=team_data.read_tables(teams,new_links)
-            adb(serial,'shell','monkey','-p',PACKAGE,'-c','android.intent.category.LAUNCHER','1')
-            return f'Đã áp dụng đội hình. Bản sao lưu: {backup}'
-        self.run(work)
+        self.stage_team_tables(tid,teams,new_links)
 
     def change_team_formation(self):
-        if self.drafts:
-            messagebox.showwarning('Cầu thủ chưa lưu','Hãy áp dụng hoặc bỏ thay đổi cầu thủ trước khi đổi sơ đồ.');return
         if not self.team_list.curselection():
             messagebox.showinfo('Chọn đội','Hãy chọn một đội trong danh sách.');return
         tid=self.team_ids[self.team_list.curselection()[0]]
         try:
             formation=int(self.team_formation.get().split(' - ',1)[0])
-            new_teams,new_links=team_data.change_formation(self.native_team_blob,self.native_links_blob,tid,formation)
+            new_teams,new_links=team_data.change_formation(self.draft_team_blob or self.native_team_blob,self.draft_links_blob or self.native_links_blob,tid,formation)
         except ValueError as e:
             messagebox.showerror('Không thể đổi sơ đồ',str(e));return
-        def work():
-            serial=device()
-            if serial!=self.serial:raise ValueError('Điện thoại đã thay đổi; hãy kết nối lại.')
-            adb(serial,'shell','am','force-stop',PACKAGE)
-            teams=read_private(serial,'files/teams.dat');links=read_private(serial,'files/teamplayerlinks.dat')
-            if teams!=self.native_team_blob or links!=self.native_links_blob:
-                raise ValueError('Dữ liệu đội đã thay đổi. Hãy kết nối lại.')
-            backup=ROOT/'backups'/datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f');backup.mkdir(parents=True)
-            (backup/'teams.dat').write_bytes(teams);(backup/'teamplayerlinks.dat').write_bytes(links)
-            try:
-                write_private(serial,'files/teams.dat',new_teams)
-                write_private(serial,'files/teamplayerlinks.dat',new_links)
-            except Exception:
-                write_private(serial,'files/teams.dat',teams);write_private(serial,'files/teamplayerlinks.dat',links)
-                raise
-            self.native_team_blob=new_teams;self.native_links_blob=new_links;self.native_teams=team_data.read_tables(new_teams,new_links)
-            adb(serial,'shell','monkey','-p',PACKAGE,'-c','android.intent.category.LAUNCHER','1')
-            return f'Đã áp dụng sơ đồ. Bản sao lưu: {backup}'
-        self.run(work)
+        self.stage_team_tables(tid,new_teams,new_links)
 
     def fill_list(self):
         if self.profile is None:return
@@ -796,7 +811,7 @@ class App(tk.Tk):
         values=self.form_values()
         if values == self.original_form:self.drafts.pop(self.current_pid,None)
         else:self.drafts[self.current_pid]=values
-        self.pending_label.set(f'{len(self.drafts)} cầu thủ chờ áp dụng')
+        self.update_pending()
 
     def selected(self,event=None):
         if not self.lst.curselection():return
@@ -1050,9 +1065,11 @@ class App(tk.Tk):
             target.set(source.get())
 
     def apply(self):
-        if not self.drafts:
-            messagebox.showinfo('Chưa có thay đổi','Hãy chỉnh ít nhất một cầu thủ trước khi áp dụng.');return
+        if not (self.drafts or self.team_drafts):
+            messagebox.showinfo('Chưa có thay đổi','Hãy chỉnh ít nhất một cầu thủ hoặc đội bóng trước khi áp dụng.');return
         edits=copy.deepcopy(self.drafts)
+        team_edits=copy.deepcopy(self.team_drafts)
+        team_blob=self.draft_team_blob;links_blob=self.draft_links_blob
         try:
             prepare_batch(self.profile,self.catalog,self.raw,self.offsets,edits)
             paths={pid:values['avatar'] for pid,values in edits.items() if values['avatar']}
@@ -1069,8 +1086,26 @@ class App(tk.Tk):
             with zipfile.ZipFile(apk) as z:
                 catalog=json.loads(z.read(CATALOG))
                 native=z.read(commentary.LIBRARY)
+                teams_catalog=json.loads(z.read(TEAMS))
+                if team_edits and teams_catalog!=self.team_catalog:raise ValueError('Danh sách đội đã thay đổi. Hãy kết nối lại.')
+                team_assets={}
+                for tid,values in team_edits.items():
+                    if 'name' in values:
+                        key='assets/data/text.pak'
+                        team_assets[key]=team_names.rename(team_assets.get(key) or z.read(key),tid,values['name'])
+                        teams_catalog['names'][str(tid)]=values['name']
+                    if 'logo' in values:
+                        key='assets/data/fe.pak'
+                        team_assets[key]=team_logo.replace(team_assets.get(key) or z.read(key),tid,BytesIO(values['logo']))
+                if any('name' in v for v in team_edits.values()):
+                    team_assets[TEAMS]=json.dumps(teams_catalog,ensure_ascii=False,separators=(',',':')).encode()
                 if images:
                     config=json.loads(z.read(CONFIG))
+            old_teams=old_links=None
+            if team_blob is not None:
+                old_teams=read_private(serial,'files/teams.dat');old_links=read_private(serial,'files/teamplayerlinks.dat')
+                if old_teams!=self.native_team_blob or old_links!=self.native_links_blob:
+                    raise ValueError('Dữ liệu đội đã thay đổi. Hãy kết nối lại.')
             if catalog!=self.catalog:raise ValueError('APK đã thay đổi. Hãy kết nối lại.')
             if native!=self.native_library:raise ValueError('Thư viện game đã thay đổi. Hãy kết nối lại.')
             aliases=dict(self.commentary_aliases)
@@ -1082,17 +1117,18 @@ class App(tk.Tk):
             new_native=commentary.patch_library(native,aliases) if aliases!=self.commentary_aliases else None
             new_profile,new_catalog,new_players=prepare_batch(json.loads(profile_bytes),catalog,self.raw,self.offsets,edits)
             def available(path):
-                adb_exe = ROOT / 'runtime' / 'platform-tools' / 'adb.exe'
-                result=subprocess.run([str(adb_exe) if adb_exe.exists() else 'adb','-s',serial,'shell','run-as',PACKAGE,'test','-e',path],stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                result=subprocess.run(['adb','-s',serial,'shell','run-as',PACKAGE,'test','-e',path],stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
                 if result.returncode not in (0,1) or result.stderr.strip():raise RuntimeError('Không kiểm tra được tệp ảnh trên điện thoại.')
                 return result.returncode==1
-            config_assets={}
+            config_assets=team_assets
             photo_paths={}
             if images:
                 new_config,photo_paths=photo_override_plan(config,images,available)
                 config_assets[CONFIG]=json.dumps(new_config,ensure_ascii=False,separators=(',',':')).encode()
             backup=ROOT/'backups'/datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f');backup.mkdir(parents=True)
             (backup/'profile.json').write_bytes(profile_bytes);(backup/'players.dat').write_bytes(current_bytes)
+            if old_teams is not None:
+                (backup/'teams.dat').write_bytes(old_teams);(backup/'teamplayerlinks.dat').write_bytes(old_links)
             shutil.copy2(apk,backup/'original.apk')
             signed=rebuild(apk,new_catalog,new_players,native_library=new_native,extra_assets=config_assets)
             written=[];installed=False
@@ -1103,10 +1139,15 @@ class App(tk.Tk):
                 adb(serial,'install','-r',str(signed));installed=True
                 write_private(serial,PROFILE,json.dumps(new_profile,ensure_ascii=False,separators=(',',':')).encode())
                 write_private(serial,'files/players.dat',new_players)
+                if team_blob is not None:
+                    write_private(serial,'files/teams.dat',team_blob)
+                    write_private(serial,'files/teamplayerlinks.dat',links_blob)
             except Exception:
                 if installed:
                     adb(serial,'install','-r',str(backup/'original.apk'))
                     write_private(serial,PROFILE,profile_bytes);write_private(serial,'files/players.dat',current_bytes)
+                    if old_teams is not None:
+                        write_private(serial,'files/teams.dat',old_teams);write_private(serial,'files/teamplayerlinks.dat',old_links)
                 for path in written:adb(serial,'shell','run-as',PACKAGE,'rm','-f',path)
                 raise
             shutil.copy2(signed,apk)
@@ -1114,7 +1155,11 @@ class App(tk.Tk):
             self.profile=new_profile; self.catalog=new_catalog; self.raw,self.offsets=parse_table(new_players)
             self.photo_overrides.update(images);self.preview_photo_key=None
             self.commentary_aliases=aliases;self.native_library=new_native if new_native is not None else native
-            return f'Đã áp dụng {len(edits)} cầu thủ. Bản sao lưu: {backup}'
+            self.team_catalog=teams_catalog
+            if team_blob is not None:
+                self.native_team_blob=team_blob;self.native_links_blob=links_blob
+                self.native_teams=team_data.read_tables(team_blob,links_blob)
+            return f'Đã áp dụng {len(edits)} cầu thủ và {len(team_edits)} đội bóng. Bản sao lưu: {backup}'
         self.run(work)
 
 

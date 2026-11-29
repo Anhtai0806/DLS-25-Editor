@@ -6,6 +6,23 @@ import team_data
 
 
 class TeamDataTests(unittest.TestCase):
+    def test_patterns_exclude_missing_ambiguous_and_repeated_slots(self):
+        def team(code,slots):return {'formation':code,'players':[{'slot':s} for s in slots]}
+        teams={1:team(3,range(11)),2:team(20,range(10)),3:team(4,[0]*11),
+               4:team(7,range(11)),5:team(7,range(1,12)),6:team(99,range(11))}
+        self.assertEqual(team_data.formation_patterns(teams),{3:tuple(range(11))})
+
+    def test_all_formation_names_cover_the_game_picker(self):
+        self.assertEqual(len(team_data.FORMATION_NAMES),28)
+        self.assertEqual(len(set(team_data.FORMATION_NAMES)),28)
+        for code,name in enumerate(team_data.FORMATION_NAMES):
+            self.assertEqual(team_data.formation_name(code),name)
+            self.assertEqual(sum(map(int,name.split('-'))),10)
+        self.assertEqual(team_data.formation_name(3),'4-2-3-1')
+        self.assertEqual(team_data.formation_name(20),'3-5-2')
+        self.assertEqual(team_data.formation_name(27),'4-5-1')
+        self.assertIn('không được hỗ trợ',team_data.formation_name(99))
+
     def tables(self):
         teams = bytearray(struct.pack('<III', 134300, 4, 1) + bytes(456))
         links = bytearray(struct.pack('<III', 134300, 2, 1) + bytes(520))

@@ -2,6 +2,15 @@
 
 English | Tiếng Việt
 
+Latest team editing: rename teams, import logos from files or HTTP/HTTPS URLs,
+and prepare formation/lineup changes for multiple teams before one backup and install.
+Only formations with a valid position template are offered; mouse-wheel scrolling
+does not change dropdown selections. Bundled logo encoding dependencies are included.
+
+Cập nhật quản lý đội: sửa tên, chọn logo từ tệp hoặc URL, lưu nháp sơ đồ/đội hình
+của nhiều đội rồi bấm **Sao lưu và áp dụng tất cả** một lần. Chỉ hiện sơ đồ có
+mẫu vị trí hợp lệ; cuộn chuột không tự đổi lựa chọn. APK và bản sao lưu không đưa lên Git.
+
 ## English
 
 DLS25 Editor is a Windows tool for the compatible **DLS25 Debug** game (`com.firsttouchgames.dr25debug`). It connects to one Android phone through ADB, prepares edits locally, backs up the original data, then rebuilds, signs and reinstalls the APK.

@@ -38,6 +38,106 @@ def form(pid):
 
 
 class EditorTests(unittest.TestCase):
+    def test_team_picker_only_shows_applicable_formations(self):
+        app=editor.App();app.withdraw()
+        try:
+            app.profile,app.catalog,app.raw,app.offsets=fixtures()
+            app.team_catalog={'names':{'42':'Test Club'}}
+            players=[{'pid':100+i,'slot':i,'shirt':i+1,'flags':1} for i in range(11)]
+            app.native_teams={42:{'formation':27,'players':players},43:{'formation':3,'players':players},44:{'formation':20,'players':[]},45:{'formation':2,'players':[dict(p,slot=0) for p in players]}}
+            app.fill_teams()
+            values=app.formation_picker['values']
+            self.assertEqual(tuple(values),('3 - 4-2-3-1','27 - 4-5-1'))
+            app.team_list.selection_set(app.team_ids.index(42));app.selected_team()
+            self.assertIn('4-5-1',app.team_details.get())
+            self.assertTrue(app.team_formation.get().startswith('27 - 4-5-1'))
+            app.team_list.selection_clear(0,'end');app.team_list.selection_set(app.team_ids.index(44));app.selected_team()
+            self.assertFalse(app.formation_picker['values'])
+            self.assertEqual(app.team_formation.get(),'')
+        finally:
+            app.update_idletasks();app.destroy()
+
+    def test_formation_and_lineup_only_stage_tables(self):
+        from test_team_data import TeamDataTests
+        app=editor.App();app.withdraw()
+        try:
+            app.profile,app.catalog,app.raw,app.offsets=fixtures()
+            teams,links=TeamDataTests().tables()
+            struct.pack_into('<II',links,12,42,12)
+            for i in range(12):
+                struct.pack_into('<BBHI',links,20+8*i,i+1,0 if i in (0,11) else i,int(i<11),100+i)
+            app.native_team_blob=zlib.compress(teams);app.native_links_blob=zlib.compress(links)
+            app.native_teams=editor.team_data.read_tables(app.native_team_blob,app.native_links_blob)
+            app.team_catalog={'names':{'42':'Team'}};app.fill_teams();app.team_list.selection_set(0)
+            app.team_player_ids=list(range(100,112));app.team_players.insert('end',*map(str,range(12)))
+            app.team_players.selection_set(0);app.team_players.selection_set(11)
+            with mock.patch.object(editor,'adb') as adb, mock.patch.object(editor,'write_private') as write:
+                app.swap_team_players()
+                self.assertEqual(app.native_teams[42]['players'][0]['pid'],111)
+                self.assertEqual(editor.team_data.read_tables(app.native_team_blob,app.native_links_blob)[42]['players'][0]['pid'],100)
+                staged=app.draft_links_blob
+                with mock.patch.object(editor.team_data,'change_formation',return_value=(app.native_team_blob,staged)) as formation:
+                    app.team_formation.set('3 - Test');app.change_team_formation()
+                self.assertEqual(formation.call_args.args[1],staged)
+                adb.assert_not_called();write.assert_not_called()
+                self.assertIn(42,app.team_drafts)
+        finally:
+            app.update_idletasks();app.destroy()
+
+    def test_team_edits_stay_in_drafts_when_switching_teams(self):
+        from PIL import Image
+        app=editor.App();app.withdraw()
+        try:
+            app.profile,app.catalog,app.raw,app.offsets=fixtures()
+            app.team_catalog={'names':{'42':'First','43':'Second'}}
+            app.fill_teams();app.team_list.selection_set(app.team_ids.index(42))
+            with tempfile.TemporaryDirectory() as directory, mock.patch.object(editor,'adb') as adb, mock.patch.object(editor,'device') as device:
+                path=Path(directory)/'logo.png';Image.new('RGBA',(16,16),'blue').save(path)
+                with mock.patch.object(editor.simpledialog,'askstring',return_value='New First'):
+                    app.rename_team()
+                app.team_list.selection_clear(0,'end');app.team_list.selection_set(app.team_ids.index(43))
+                with mock.patch.object(editor.filedialog,'askopenfilename',return_value=str(path)), mock.patch.object(app,'run',side_effect=lambda fn:fn()):
+                    app.change_team_logo()
+                app.update()
+                path.unlink()
+                device.assert_not_called();adb.assert_not_called()
+                self.assertEqual(app.team_drafts[42]['name'],'New First')
+                self.assertTrue(app.team_drafts[43]['logo'].startswith(b'\x89PNG'))
+                self.assertEqual(app.team_catalog['names']['42'],'First')
+                self.assertIn('2 đội',app.pending_label.get())
+                app.team_list.selection_clear(0,'end');app.team_list.selection_set(app.team_ids.index(42));app.selected_team()
+                self.assertEqual(app.team_title.cget('text'),'New First')
+        finally:
+            app.update_idletasks();app.destroy()
+
+    def test_batch_saves_multiple_teams_and_players_in_one_install(self):
+        import json,zipfile
+        from test_team_names import fixture as text_fixture
+        app=editor.App();app.withdraw()
+        try:
+            app.profile,app.catalog,app.raw,app.offsets=fixtures()
+            app.serial='test';app.native_library=b'native'
+            app.team_catalog={'names':{'72':'First','76':'Second'}}
+            app.team_drafts={72:{'name':'A'},76:{'name':'B'}}
+            app.drafts={101:form(101)};app.drafts[101]['first']='Changed'
+            with tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);apk=root/'original.apk';signed=root/'signed.apk'
+                with zipfile.ZipFile(apk,'w') as z:
+                    for key,value in {editor.CATALOG:json.dumps(app.catalog).encode(),editor.TEAMS:json.dumps(app.team_catalog).encode(),editor.commentary.LIBRARY:b'native','assets/data/text.pak':text_fixture()}.items():z.writestr(key,value)
+                signed.write_bytes(b'signed')
+                private={editor.PROFILE:json.dumps(app.profile).encode(),'files/players.dat':zlib.compress(app.raw,9)}
+                with mock.patch.object(editor,'ROOT',root), mock.patch.object(editor,'device',return_value='test'), mock.patch.object(editor,'ensure_apk',return_value=apk), mock.patch.object(editor,'read_private',side_effect=lambda s,p:private[p]), mock.patch.object(editor,'write_private') as write, mock.patch.object(editor,'adb') as adb, mock.patch.object(editor,'rebuild',return_value=signed) as rebuild, mock.patch.object(app,'run',side_effect=lambda fn:fn()):
+                    app.apply()
+                self.assertEqual(rebuild.call_count,1)
+                self.assertEqual(len([c for c in adb.call_args_list if c.args[1:3]==('install','-r')]),1)
+                assets=rebuild.call_args.kwargs['extra_assets']
+                self.assertEqual(json.loads(assets[editor.TEAMS])['names'],{'72':'A','76':'B'})
+                self.assertEqual(editor.read_name(app.raw,app.offsets[101],32),'Changed')
+                self.assertEqual(app.team_catalog['names'],{'72':'A','76':'B'})
+                self.assertEqual(len(list((root/'backups').glob('*/original.apk'))),1)
+        finally:
+            app.update_idletasks();app.destroy()
+
     def test_team_selection_shows_team_and_player_selection_switches_back(self):
         app = editor.App()
         try:
@@ -96,6 +196,17 @@ class EditorTests(unittest.TestCase):
                 combo.event_generate('<MouseWheel>', delta=-120)
                 app.update()
                 self.assertEqual(combo.get(), 'First')
+        finally:
+            app.destroy()
+
+    def test_mouse_wheel_does_not_change_team_formation(self):
+        app = editor.App()
+        try:
+            app.player_view.pack_forget(); app.team_view.pack(fill='both', expand=True)
+            app.formation_picker.configure(values=('First', 'Second'))
+            app.formation_picker.current(0); app.update()
+            app.formation_picker.event_generate('<MouseWheel>', delta=-120); app.update()
+            self.assertEqual(app.formation_picker.get(), 'First')
         finally:
             app.destroy()
 

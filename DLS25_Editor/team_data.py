@@ -2,6 +2,29 @@
 import struct
 import zlib
 
+# Native formation-name order in libDLS25.so (.rodata 0xbb6920),
+# checked against all eight groups in the game's formation picker.
+FORMATION_NAMES = (
+    '4-4-2', '4-1-2-1-2', '4-3-1-2', '4-2-3-1', '4-1-4-1', '4-4-1-1',
+    '4-3-3', '4-1-2-3', '5-3-2', '5-2-1-2', '3-4-3', '3-2-3-2',
+    '5-4-1', '5-2-3', '4-1-3-2', '4-2-2-2', '4-3-2-1', '4-2-1-3',
+    '5-2-2-1', '5-1-2-1-1', '3-5-2', '3-1-4-2', '3-5-1-1', '3-4-1-2',
+    '3-4-2-1', '3-1-2-1-3', '3-3-1-3', '4-5-1',
+)
+
+
+def formation_name(code):
+    return FORMATION_NAMES[code] if 0 <= code < len(FORMATION_NAMES) else f'Mã {code} (không được hỗ trợ)'
+
+
+def formation_patterns(teams):
+    patterns = {}
+    for team in teams.values():
+        if len(team['players']) >= 11:
+            patterns.setdefault(team['formation'], set()).add(tuple(p['slot'] for p in team['players'][:11]))
+    return {code: next(iter(slots)) for code, slots in patterns.items()
+            if 0 <= code < len(FORMATION_NAMES) and len(slots) == 1 and len(set(next(iter(slots)))) == 11}
+
 
 def read_tables(teams_blob, links_blob):
     teams, links = zlib.decompress(teams_blob), zlib.decompress(links_blob)
@@ -63,11 +86,10 @@ def change_formation(teams_blob, links_blob, tid, formation):
     teams = read_tables(teams_blob, links_blob)
     if tid not in teams or type(formation) is not int or not 0 <= formation <= 27:
         raise ValueError('Đội hoặc sơ đồ chưa được hỗ trợ.')
-    patterns = {tuple(p['slot'] for p in t['players'][:11]) for t in teams.values()
-                if t['formation'] == formation and len(t['players']) >= 11}
-    if len(patterns) != 1 or len(teams[tid]['players']) < 11:
+    patterns = formation_patterns(teams)
+    if formation not in patterns or len(teams[tid]['players']) < 11:
         raise ValueError('Không xác định được mẫu vị trí sơ đồ duy nhất.')
-    slots = patterns.pop()
+    slots = patterns[formation]
     if len(set(slots)) != 11:
         raise ValueError('Mẫu vị trí sơ đồ không hợp lệ.')
     raw_teams = bytearray(zlib.decompress(teams_blob))
