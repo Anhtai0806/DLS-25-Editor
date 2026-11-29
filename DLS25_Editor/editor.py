@@ -35,12 +35,13 @@ CONFIG = 'assets/droicer/offline26/config26.json'
 TEAMS = 'assets/droicer/offline26/team-catalog25.json'
 NATIVE_TEAMS = 'assets/droicer/test-catalog26/teams.dat'
 TEAM_LINKS = 'assets/droicer/test-catalog26/teamplayerlinks.dat'
-STATS = ('Sức mạnh', 'Thể lực', 'Tốc độ', 'Tăng tốc', 'Kiểm soát', 'Chuyền', 'Sút', 'Tắc bóng', 'Thủ môn 1', 'Thủ môn 2')
+STATS = ('Sức mạnh', 'Thể lực', 'Tốc độ', 'Tăng tốc', 'Kiểm soát', 'Chuyền', 'Sút', 'Tắc bóng', 'Phản xạ (GK)', 'Bắt bóng (GK)')
+STAT_DISPLAY_ORDER = (2, 3, 1, 0, 4, 5, 6, 7, 8, 9)
 NATIVE_ORDER = (3, 2, 1, 0, 7, 4, 6, 5, 8, 9)
 FEET = {0:'Trái', 1:'Phải', 2:'Hai chân, ưu tiên trái', 3:'Hai chân, ưu tiên phải'}
 SOCKS = {0:'Dài', 1:'Ngắn', 2:'Kiểu 2 (chưa xác minh)', 3:'Kiểu 3 (chưa xác minh)'}
 BODY_TYPES = {0:'Bình thường', 1:'Gầy', 2:'Đậm / chắc'}
-CARD_TYPES = {0:'Thường', 1:'Special - Classic', 2:'Special - mùa giải', 3:'Special - kiểu Droicer'}
+CARD_TYPES = {0:'Thường', 1:'Special xám', 2:'Special tím', 3:'Special xanh'}
 CARD_FLAGS = {0:0, 1:0x800, 2:0x8000, 3:0x10000}
 CARD_FLAG_MASK = 0x18800
 HAIR_COLORS = ('Đen', 'Nâu sáng', 'Nâu đậm', 'Vàng', 'Vàng đậm', 'Hung', 'Xám', 'Vàng rất sáng', 'Xanh dương', 'Đỏ', 'Hồng', 'Xanh lá', 'Hung sáng')
@@ -495,20 +496,20 @@ class App(tk.Tk):
         card_field.grid(row=1,column=0,sticky='ew',padx=4);self.edit_widgets.append((card_field,'readonly'))
         card_field.bind('<<ComboboxSelected>>',self.card_type_changed)
         ttk.Label(card_panel,text='Năm Special').grid(row=0,column=1,sticky='w',padx=4)
-        year_field=ttk.Entry(card_panel,textvariable=self.vars['card_year'],width=10);year_field.grid(row=1,column=1,sticky='w',padx=4);self.edit_widgets.append((year_field,'normal'))
+        self.card_year_field=ttk.Entry(card_panel,textvariable=self.vars['card_year'],width=10);self.card_year_field.grid(row=1,column=1,sticky='w',padx=4);self.edit_widgets.append((self.card_year_field,'normal'))
         ttk.Label(card_panel,text='Thẻ Special dùng huấn luyện viên Special.').grid(row=1,column=2,sticky='w',padx=8)
         card_panel.columnconfigure(0,weight=1)
         basic = ttk.LabelFrame(basic_tab, text='Thông tin cầu thủ', padding=10); basic.pack(fill='x')
         for col,(key,label) in enumerate([('first','Tên'),('last','Họ / tên hiển thị'),('country','Mã quốc gia'),('height','Chiều cao (cm)'),('foot','Chân thuận'),('position','Vị trí')]):
             row=(col//3)*2;column=col%3
             ttk.Label(basic,text=label).grid(row=row,column=column,sticky='w',padx=4,pady=(8,0)); var=tk.StringVar();self.vars[key]=var
-            if key == 'country': field=ttk.Combobox(basic,textvariable=var,values=[f'{i} - {name}' for i,name in COUNTRIES.items()],width=15)
+            if key == 'country': field=ttk.Combobox(basic,textvariable=var,values=[f'{i} - {name}' for i,name in COUNTRIES.items()],width=8)
             elif key == 'foot': field=ttk.Combobox(basic,textvariable=var,values=[f'{i} - {name}' for i,name in FEET.items()],width=15,state='readonly')
             elif key == 'position': field=ttk.Combobox(basic,textvariable=var,values=[f'{i} - {name}' for i,(name,_) in POSITIONS.items()],width=15,state='readonly')
             else: field=ttk.Entry(basic,textvariable=var,width=15)
             field.grid(row=row+1,column=column,sticky='ew',padx=4);basic.columnconfigure(column,weight=1)
             self.edit_widgets.append((field,'readonly' if key in ('foot','position') else 'normal'))
-        country_button=ttk.Button(basic,text='Tìm quốc gia',command=self.show_country_picker);country_button.grid(row=4,column=2,sticky='w',padx=4,pady=8);self.edit_widgets.append((country_button,'normal'))
+        country_button=ttk.Button(basic,text='Tìm quốc gia',command=self.show_country_picker);country_button.grid(row=1,column=3,sticky='w',padx=4);self.edit_widgets.append((country_button,'normal'))
         info = ttk.LabelFrame(appearance_tab, text='Ngoại hình, ảnh và tên trong game', padding=10); info.pack(fill='x')
         self.vars['socks'] = tk.StringVar()
         ttk.Label(info, text='Độ dài tất').grid(row=3,column=0,sticky='w',padx=4,pady=(8,0))
@@ -520,21 +521,17 @@ class App(tk.Tk):
         ttk.Label(info, text='Mẫu đầu chung (thử nghiệm)').grid(row=5,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
         face_field=ttk.Combobox(info,textvariable=self.vars['face'],values=[f'{i} - Mẫu {i}' for i in range(13)],state='readonly',width=22);face_field.grid(row=6,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((face_field,'readonly'))
         gallery_button=ttk.Button(info,text='Xem ảnh tham khảo',command=self.show_face_gallery);gallery_button.grid(row=6,column=2,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((gallery_button,'normal'))
-        ttk.Label(info, text='Ảnh và mã chưa xác minh tương ứng.').grid(row=7,column=0,columnspan=5,sticky='w',padx=4)
         self.vars['hair'] = tk.StringVar()
         ttk.Label(info, text='Kiểu tóc (mã thử nghiệm)').grid(row=8,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
         hair_field=ttk.Combobox(info,textvariable=self.vars['hair'],values=[f'{i} - Kiểu {i}' for i in range(32)],state='readonly',width=22);hair_field.grid(row=9,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((hair_field,'readonly'))
         hair_gallery=ttk.Button(info,text='Ảnh kiểu tóc',command=lambda:self.show_style_gallery('hair'));hair_gallery.grid(row=9,column=2,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((hair_gallery,'normal'))
-        ttk.Label(info, text='Ảnh và mã tóc chưa xác minh tương ứng.').grid(row=9,column=4,columnspan=2,sticky='w',padx=4)
         self.vars['hair_color'] = tk.StringVar()
         ttk.Label(info, text='Màu tóc').grid(row=10,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
         color_field=ttk.Combobox(info,textvariable=self.vars['hair_color'],values=[f'{i} - {name}' for i,name in enumerate(HAIR_COLORS)],state='readonly',width=22);color_field.grid(row=11,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((color_field,'readonly'))
-        ttk.Label(info, text='Đã thử đen và vàng rất sáng; các màu khác dựa trên bảng game.').grid(row=11,column=2,columnspan=4,sticky='w',padx=4)
         self.vars['beard'] = tk.StringVar()
         ttk.Label(info, text='Kiểu râu').grid(row=12,column=0,columnspan=2,sticky='w',padx=4,pady=(8,0))
         beard_field=ttk.Combobox(info,textvariable=self.vars['beard'],values=[f'{i} - {name}' for i,name in enumerate(BEARD_STYLES)],state='readonly',width=22);beard_field.grid(row=13,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((beard_field,'readonly'))
         beard_gallery=ttk.Button(info,text='Ảnh kiểu râu',command=lambda:self.show_style_gallery('beard'));beard_gallery.grid(row=13,column=2,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((beard_gallery,'normal'))
-        ttk.Label(info, text='Tên và ảnh râu khác chưa xác minh tương ứng.').grid(row=13,column=4,columnspan=2,sticky='w',padx=4)
         self.vars['nickname'] = tk.StringVar()
         ttk.Label(info, text='Tên ngắn / biệt danh trong game').grid(row=14,column=0,columnspan=3,sticky='w',padx=4,pady=(8,0))
         nickname_field=ttk.Entry(info,textvariable=self.vars['nickname'],width=24);nickname_field.grid(row=15,column=0,columnspan=2,sticky='w',padx=4);self.edit_widgets.append((nickname_field,'normal'))
@@ -559,18 +556,21 @@ class App(tk.Tk):
         ttk.Label(ratings, text='OVR đội hình hiện tại:').pack(side='left'); ttk.Label(ratings, textvariable=self.vars['current_rating'], font=('Segoe UI', 11, 'bold')).pack(side='left',padx=5)
         self.copy_button=ttk.Button(ratings, text='Áp dụng chỉ số gốc → hiện tại', command=self.copy_base);self.copy_button.pack(side='right');self.edit_widgets.append((self.copy_button,'normal'))
         stats = ttk.LabelFrame(stats_tab, text='Chỉ số lưu trong game', padding=10); stats.pack(fill='both', expand=True, pady=12)
-        for j,text in enumerate(('Chỉ số','Gốc (catalog)','Hiện tại (PSt)','FSt (chưa xác minh)')): ttk.Label(stats,text=text,font=('Segoe UI',9,'bold')).grid(row=0,column=j,sticky='w',padx=8,pady=3)
+        self.stat_headers=[]
+        for j,text in enumerate(('Chỉ số','OVR Gốc','OVR nâng cấp')):
+            header=ttk.Label(stats,text=text,font=('Segoe UI',9,'bold'));header.grid(row=0,column=j,sticky='w',padx=8,pady=3);self.stat_headers.append(header)
         self.statvars = [[tk.StringVar() for _ in STATS] for _ in range(3)]
         self.selected_group = None
         self.vars['position'].trace_add('write', self.position_changed)
         for group in self.statvars[:2]:
             for var in group: var.trace_add('write', self.update_rating)
         self.current_fields=[]
-        for i,name in enumerate(STATS):
-            ttk.Label(stats,text=name).grid(row=i+1,column=0,sticky='w',padx=8,pady=3)
-            for j in range(3):
-                field=ttk.Entry(stats,textvariable=self.statvars[j][i],width=14);field.grid(row=i+1,column=j+1,padx=8,pady=3);self.edit_widgets.append((field,'normal'))
-                if j: self.current_fields.append(field)
+        self.pst_widgets=[]
+        for row, i in enumerate(STAT_DISPLAY_ORDER, start=1):
+            ttk.Label(stats,text=STATS[i]).grid(row=row,column=0,sticky='w',padx=8,pady=3)
+            for j in range(2):
+                field=ttk.Entry(stats,textvariable=self.statvars[j][i],width=14);field.grid(row=row,column=j+1,padx=8,pady=3);self.edit_widgets.append((field,'normal'))
+                if j: self.current_fields.append(field);self.pst_widgets.append(field)
         for key in ('first','last','nickname','avatar','country','height','foot','position','socks','body','face','hair','hair_color','beard','commentary','card_type','card_year'):self.vars[key].trace_add('write',self.record_draft)
         for group in self.statvars:
             for var in group:var.trace_add('write',self.record_draft)
@@ -781,6 +781,9 @@ class App(tk.Tk):
     def update_owned_fields(self):
         owned=self.profile is not None and self.current_pid in self.profile['Prf']['DrT']['Man']['LU']
         for field in self.current_fields:field.configure(state='normal' if owned else 'disabled')
+        for widget in self.pst_widgets + [self.stat_headers[2]]:
+            if owned: widget.grid()
+            else: widget.grid_remove()
         self.copy_button.configure(state='normal' if owned else 'disabled')
 
     def form_values(self):
@@ -831,6 +834,7 @@ class App(tk.Tk):
         owned=pid in self.profile['Prf']['DrT']['Man']['LU']
         self.title_player.config(text=f'{values["first"]} {values["last"]}  ·  ID {pid}' + ('' if owned else '  ·  Chưa thuộc đội'))
         for k in ('first','last','nickname','avatar','country','height','foot','position','socks','body','face','hair','hair_color','beard','commentary','card_type','card_year'):self.vars[k].set(values[k])
+        self.card_type_changed()
         for j,key in enumerate(('base','current','boost')):
             for i,v in enumerate(values[key]):self.statvars[j][i].set(v)
         self.loading_form=False
@@ -914,8 +918,12 @@ class App(tk.Tk):
 
     def card_type_changed(self, event=None):
         kind=int(self.vars['card_type'].get().split(' - ',1)[0])
-        if kind==0:self.vars['card_year'].set('')
-        elif not self.vars['card_year'].get().strip():self.vars['card_year'].set(str(datetime.date.today().year))
+        if kind==0:
+            self.vars['card_year'].set('')
+            self.card_year_field.configure(state='disabled')
+        else:
+            self.card_year_field.configure(state='normal')
+            if not self.vars['card_year'].get().strip():self.vars['card_year'].set(str(datetime.date.today().year))
 
     def show_commentary_picker(self):
         window=tk.Toplevel(self);window.title('Tìm tên bình luận tiếng Anh');window.geometry('420x500')

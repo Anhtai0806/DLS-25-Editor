@@ -168,12 +168,14 @@ class EditorTests(unittest.TestCase):
         app = editor.App()
         app.withdraw()
         try:
-            app.vars['card_type'].set('3 - Special - kiểu Droicer')
+            app.vars['card_type'].set('3 - Special xanh')
             app.card_type_changed()
             self.assertEqual(app.vars['card_year'].get(), str(editor.datetime.date.today().year))
+            self.assertEqual(str(app.card_year_field['state']), 'normal')
             app.vars['card_type'].set('0 - Thường')
             app.card_type_changed()
             self.assertEqual(app.vars['card_year'].get(), '')
+            self.assertEqual(str(app.card_year_field['state']), 'disabled')
         finally:
             app.update_idletasks()
             app.destroy()
