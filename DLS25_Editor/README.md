@@ -1,26 +1,93 @@
-# DLS25 Debug – Sửa cầu thủ
+# DLS25 Editor
 
-Nhấp đúp `Chay_ung_dung.bat` trên máy tính Windows. Kết nối một điện thoại bằng USB, bật gỡ lỗi USB và cho phép máy tính. Chọn **Kết nối điện thoại**, chọn từng cầu thủ và chỉnh thông tin. Các thay đổi được giữ tạm khi chuyển sang cầu thủ khác; sau khi chỉnh xong, chọn **Sao lưu và áp dụng tất cả** để cập nhật game một lần. Số cầu thủ đang chờ áp dụng được hiển thị cạnh danh sách. Kết nối lại hoặc đóng ứng dụng sẽ yêu cầu xác nhận nếu còn thay đổi chưa lưu.
+English | Tiếng Việt
 
-- Tab **Tất cả cầu thủ** liệt kê danh mục trong game, tìm theo tên (có thể bỏ dấu), mã hoặc CLB. Mỗi dòng hiển thị tên, CLB và mã cầu thủ; đội chưa có tên được ghi bằng mã, còn cầu thủ không có dữ liệu CLB được ghi là chưa xác định. Các tên đội dựa trên dữ liệu game và có thể chưa cập nhật. Chọn cầu thủ để chỉnh như trong tab đội hình. Với người chưa thuộc đội, chỉnh chỉ số gốc; chỉ số hiện tại và FSt chỉ chỉnh cho cầu thủ đã sở hữu. Việc sửa không tự thêm cầu thủ vào đội.
-- Tab **Đội bóng** đọc bảng đội hiện có trên điện thoại. Chọn đội bên trái để xem thông tin và các nút quản lý ở giữa. Bấm **Sửa đội hình**, giữ Ctrl chọn một cầu thủ đá chính và một cầu thủ dự bị có cùng mã vị trí, rồi bấm **Đổi đá chính / dự bị**; hoặc chọn một cầu thủ và mở thông tin để chỉnh. Không đổi được cầu thủ có vai trò đặc biệt; đã kiểm tra đổi hai thủ môn Bristol trên màn hình giao hữu. Danh sách sơ đồ hiển thị các mã 0–27: chỉ những mã có mẫu vị trí duy nhất trong dữ liệu đội mới áp dụng được; ngoài mã 3 và 20, tên và hiệu quả trong game chưa được kiểm thử. Đổi sơ đồ giữ nguyên thứ tự 11 cầu thủ, có thể xếp họ trái vị trí. Mỗi thao tác sao lưu bảng đội trước khi ghi và mở lại game. Nút sửa tên và logo hiện chưa hoạt động; chưa hỗ trợ thêm hoặc xóa thành viên hay thay cầu thủ có vai trò đặc biệt.
-- Giao diện chia thành các mục Thông tin, Ngoại hình & ảnh và Chỉ số. Khung bên phải xem trước tên, thẻ và chỉ số ngay khi chỉnh; nền và viền thẻ trích từ tài nguyên game. Ảnh lấy từ game hoặc ảnh mới chọn; nếu không có ảnh sẽ hiện thông báo. Cầu thủ trong đội dùng chỉ số hiện tại, người chưa thuộc đội dùng chỉ số gốc. Đây là hình minh họa, không phải thẻ được game dựng và không xem trước thay đổi ngoại hình 3D.
+## English
 
-Ứng dụng chỉ làm việc với `com.firsttouchgames.dr25debug`. Game sẽ được đóng trước khi sửa rồi mở lại. Mỗi lần lưu xây dựng và cài lại APK lớn, có thể mất vài phút. Bản sao hồ sơ, dữ liệu cầu thủ và APK trước mỗi lần sửa ở `backups`. Ứng dụng yêu cầu Python có Tkinter, ADB trong PATH, Android SDK build-tools 36.0.0, Android Studio JBR và `C:\Users\DELL\.android\debug.keystore` đã dùng để ký bản debug trên máy này.
+DLS25 Editor is a Windows tool for the compatible **DLS25 Debug** game (`com.firsttouchgames.dr25debug`). It connects to one Android phone through ADB, prepares edits locally, backs up the original data, then rebuilds, signs and reinstalls the APK.
 
-- Tên gồm hai phần theo cấu trúc game: tên tối đa 15 đơn vị UTF-16, họ tối đa 23. Ô `Tên ngắn / biệt danh trong game` là trường riêng tối đa 15 đơn vị UTF-16; bạn có thể xóa hoặc dùng nút sao chép họ. Trường này có thể khiến tên trong trận khác tên đã đổi.
-- Avatar: chọn ảnh PNG/JPEG/WebP cho cầu thủ, kể cả cầu thủ trước đó chỉ có ảnh 3D. Ảnh được cắt giữa thành 256×256, chuyển sang WebP và lưu thành ảnh thay thế riêng của game; gói ảnh chung không bị sửa. Đã kiểm tra thêm ảnh Ronaldo Jr qua nút lưu và các ảnh khác vẫn hiển thị. APK và hồ sơ được sao lưu; các phiên bản ảnh cũ được giữ lại để bản sao lưu còn dùng được. Đây là ảnh trên thẻ, không đổi khuôn mặt 3D trong trận.
-- Quốc gia dùng mã số nội bộ game. Danh sách gồm 215 mã 0–214 theo bộ cờ trong game, bao gồm lãnh thổ và cờ lịch sử. Chọn `Tìm quốc gia` để tìm theo tên (có thể bỏ dấu) hoặc theo mã; Việt Nam là 137. Một số cờ trùng nhau hoặc rất giống nhau, nên tên được xác định từ hình cờ và có thể cần đối chiếu thêm trong game.
-- Chân thuận có lựa chọn trái, phải và thuận hai chân ưu tiên từng chân. Bạn cũng có thể chọn vị trí; đổi vị trí thủ môn/cầu thủ sân sẽ đổi bộ trọng số OVR.
-- Kiểu thẻ: chọn `Thường`, `Special - Classic`, `Special - mùa giải` hoặc `Special - kiểu Droicer`, rồi nhập năm 1900–2100 cho thẻ Special. Chuyển sang Special cũng thay quy tắc huấn luyện viên và phần thưởng giải phóng của cầu thủ. Đã thử Zabiri kiểu 2, năm 2005: thẻ hiện màu tím và năm 2005 trong đội hình. Kiểu 1 và 3 được suy ra từ dữ liệu thẻ có sẵn, chưa thử chuyển trực tiếp; các kiểu khác đang tồn tại được giữ nguyên.
-- Tên bình luận tiếng Anh: chọn bản thu trong danh sách hoặc bấm `Tìm tên`. `Mặc định của game` bỏ lựa chọn riêng. Danh sách lấy từ bản thu có sẵn của phiên bản ARM64 hiện được hỗ trợ; không tạo giọng mới hay đổi tên hiển thị. Có thể cần nghe trong trận để xác nhận game phát bản thu như mong muốn.
-- Chỉ số có thang lưu gấp khoảng 10 lần số hiển thị. `Gốc` sửa thông số xuất phát trong catalog và dữ liệu native; `Hiện tại` là `PSt` của cầu thủ trong đội. Muốn có chỉ số được nâng cấp so với bản gốc, chỉnh cột `Hiện tại` và giữ nguyên cột `Gốc`. OVR nền `IRa` được tính từ `Gốc`, còn OVR hiện tại được game tính từ `PSt`. Ý nghĩa `FSt` chưa được xác minh; nên giữ nguyên nếu không biết rõ.
-- Bản vá hồi tối đa 20% thanh thể lực cho các cầu thủ có trong danh sách năng lượng sau mỗi trận Career. Các chế độ khác chưa được kiểm tra. Chỉ số thể lực gốc không thay đổi.
-- Hai chỉ số cuối hiển thị là `Thủ môn 1/2` vì thứ tự GKH/GKR chưa được xác minh chắc chắn. OVR gốc và OVR đội hình được cập nhật ngay khi sửa từng cột chỉ số, dùng bộ trọng số riêng cho thủ môn. Nút áp dụng chỉ số gốc sao chép 10 chỉ số sang cột hiện tại; cần bấm lưu để ghi vào game.
-- Độ dài tất: chọn `Dài` hoặc `Ngắn`. Đã thử chuyển riêng Esposito từ giá trị 0 sang 1, và người dùng xác nhận tất chuyển từ dài sang ngắn trong trận. Các kiểu 2 và 3 chưa được kiểm chứng; ứng dụng hiển thị chúng để giữ dữ liệu hiện có.
-- Thân hình: chọn `Bình thường`, `Gầy` hoặc `Đậm / chắc`. Lựa chọn được suy ra từ mã tải mô hình của game, chưa được kiểm tra hình ảnh trong trận. Hình trong ứng dụng chỉ là minh họa, không phải hình trích xuất từ game.
-- Mẫu đầu chung: chọn mã 0–12 hoặc mở `Xem ảnh tham khảo`. 13 ảnh được trích từ giao diện chỉnh huấn luyện viên của game; chưa xác minh ảnh cùng số có khớp mã cầu thủ. Đây là chức năng thử nghiệm: lần thử trên Zabiri chưa cho thấy thay đổi rõ, và cầu thủ có mặt riêng có thể không dùng mẫu chung.
-- Kiểu tóc: chọn mã 0–31 hoặc bấm `Ảnh kiểu tóc` để xem ảnh trích từ giao diện game. Ảnh mã 29 chưa có trong bộ tài nguyên đã trích; ảnh cùng số và kiểu thực tế của cầu thủ chưa được xác minh là tương ứng. Người dùng đã xác nhận đổi mã 12 sang 0 làm đổi kiểu tóc Zabiri; hình dạng và hiệu quả của các mã khác, đặc biệt ở cầu thủ có mặt riêng, chưa được xác minh.
-- Màu tóc: 13 lựa chọn theo bảng màu của game. Người dùng đã xác nhận đổi mã 0 sang 7 làm tóc Zabiri chuyển từ đen sang vàng rất sáng; các màu còn lại chưa được thử trực quan.
-- Kiểu râu: 12 mã theo bảng game; bấm `Ảnh kiểu râu` để xem ảnh tham khảo. Người dùng xác nhận đổi Curiel từ mã 10 sang 0 làm râu biến mất; tên và ảnh của các mã còn lại cần đối chiếu thêm. Màu da chưa có lựa chọn chỉnh sửa.
-- Không tháo cáp trong lúc lưu. Nếu cài APK không thành công, dữ liệu hồ sơ chưa được ghi. Nếu việc ghi thất bại sau khi cài, công cụ thử cài lại APK và phục hồi hồ sơ đã sao lưu.
+### Setup and launch
+
+Requirements:
+
+- Windows, Python with Tkinter, and Android platform-tools (`adb`) in `PATH`.
+- A compatible debug game installed on Android, opened at least once.
+- USB debugging enabled and exactly one authorized phone connected.
+- Android SDK Build-Tools `36.0.0`.
+- Android Studio JBR at `C:\Program Files\Android\Android Studio\jbr`.
+- The matching debug key at `%USERPROFILE%\.android\debug.keystore`, alias `androiddebugkey`, password `android`.
+
+The packaged installer normally includes Python, Pillow, ADB, Build-Tools and Java. It does not include the game or signing key.
+
+1. Connect the authorized phone by USB.
+2. Confirm `adb devices` shows exactly one device as `device`.
+3. Double-click `Chay_ung_dung.bat`.
+4. Click **Kết nối điện thoại**.
+5. Edit records, then click **Sao lưu và áp dụng tất cả**.
+
+The game is stopped during an update and started afterward. Each update creates a timestamped backup under `backups`; the process can take several minutes.
+
+### Functions
+
+- **In squad**: search and edit players currently in the profile.
+- **All players**: search by player name or ID, including players not owned. Editing does not add a player to the squad.
+- **Player information**: names, short in-game name, country, height, preferred foot, position, card type and Special year.
+- **Appearance and photos**: socks, body type, shared head model, hair style/color, beard and avatar. PNG/JPEG/WebP avatars are center-cropped to 256×256 and change the card photo, not the 3D face.
+- **Commentary name**: choose an existing English voice or use the game default.
+- **Stats**: edit ten original/current attributes, recalculate OVR, and copy original stats to current stats.
+- **Card preview**: an illustrative live preview, not the exact game-rendered card.
+- **Teams**: edit long team names, replace compatible Android ETC2 logos, swap a starter with a substitute of the same position code, and apply supported formations.
+- **Career stamina patch**: restore up to 20% stamina after a Career match for supported players; other modes are unverified.
+
+### Safety notes
+
+- Back up the game before editing and never unplug the phone during an operation.
+- Do not uninstall the game if you need to preserve its profile; the signing key must match.
+- Reconnect if the phone data or installed APK changed after loading.
+- Some head, hair, beard, body and formation mappings are experimental.
+- Do not use the mouse wheel over a dropdown to change its value accidentally; choose values explicitly.
+
+## Tiếng Việt
+
+DLS25 Editor là công cụ Windows dành cho bản game **DLS25 Debug** tương thích (`com.firsttouchgames.dr25debug`). Công cụ kết nối một điện thoại Android qua ADB, giữ thay đổi tạm thời, sao lưu dữ liệu gốc, sau đó xây dựng, ký và cài lại APK.
+
+### Cài đặt và mở ứng dụng
+
+Yêu cầu:
+
+- Windows, Python có Tkinter và Android platform-tools (`adb`) trong `PATH`.
+- Điện thoại đã cài game debug tương thích và đã mở game ít nhất một lần.
+- Đã bật gỡ lỗi USB, cấp quyền và chỉ kết nối đúng một điện thoại.
+- Android SDK Build-Tools `36.0.0`.
+- Android Studio JBR tại `C:\Program Files\Android\Android Studio\jbr`.
+- Khóa debug tương ứng tại `%USERPROFILE%\.android\debug.keystore`, alias `androiddebugkey`, mật khẩu `android`.
+
+Bộ cài thường đã gồm Python, Pillow, ADB, Build-Tools và Java; không gồm game hoặc khóa ký.
+
+1. Cắm điện thoại đã cấp quyền bằng USB.
+2. Kiểm tra `adb devices` chỉ có một thiết bị ở trạng thái `device`.
+3. Nhấp đúp `Chay_ung_dung.bat`.
+4. Bấm **Kết nối điện thoại**.
+5. Chỉnh dữ liệu rồi bấm **Sao lưu và áp dụng tất cả**.
+
+Game được đóng trong lúc cập nhật rồi mở lại. Mỗi lần cập nhật tạo bản sao theo thời gian trong `backups`; quá trình có thể mất vài phút.
+
+### Các chức năng
+
+- **Trong đội**: tìm và chỉnh cầu thủ đang có trong hồ sơ.
+- **Tất cả cầu thủ**: tìm theo tên hoặc ID, kể cả cầu thủ chưa sở hữu; chỉnh sửa không tự thêm cầu thủ vào đội.
+- **Thông tin cầu thủ**: tên, tên ngắn trong game, quốc gia, chiều cao, chân thuận, vị trí, kiểu thẻ và năm Special.
+- **Ngoại hình và ảnh**: tất, thân hình, mẫu đầu chung, kiểu/màu tóc, râu và avatar. Avatar PNG/JPEG/WebP được cắt giữa thành 256×256, chỉ đổi ảnh trên thẻ chứ không đổi mặt 3D.
+- **Tên bình luận**: chọn bản thu tiếng Anh có sẵn hoặc dùng mặc định của game.
+- **Chỉ số**: chỉnh 10 chỉ số Gốc/Hiện tại, tính lại OVR và sao chép Gốc sang Hiện tại.
+- **Xem trước thẻ**: hình minh họa cập nhật trực tiếp, không phải ảnh dựng chính xác của game.
+- **Đội bóng**: sửa tên dài, thay logo Android ETC2 tương thích, đổi cầu thủ đá chính/dự bị cùng mã vị trí và áp dụng sơ đồ được hỗ trợ.
+- **Bản vá thể lực Career**: hồi tối đa 20% thể lực sau trận Career cho cầu thủ được hỗ trợ; chế độ khác chưa xác minh.
+
+### Lưu ý an toàn
+
+- Sao lưu game trước khi chỉnh và không rút cáp khi ứng dụng đang xử lý.
+- Không gỡ game nếu muốn giữ hồ sơ; khóa ký phải trùng.
+- Kết nối lại nếu dữ liệu điện thoại hoặc APK đã thay đổi sau khi tải.
+- Một số ánh xạ mẫu đầu, tóc, râu, thân hình và sơ đồ vẫn đang thử nghiệm.
+- Không dùng con lăn chuột trên ô chọn thả xuống để đổi giá trị ngoài ý muốn; hãy chọn giá trị rõ ràng.
