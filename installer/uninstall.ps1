@@ -14,7 +14,18 @@ try {
         Write-Host "Dong DLS Editor truoc khi go. TOAN BO tep trong $root, bao gom ban sao luu va du lieu, se bi xoa vinh vien."
         if ((Read-Host 'Nhap YES de xoa toan bo va go cai dat') -cne 'YES') { return }
     }
+    $adb = Join-Path $root 'runtime\platform-tools\adb.exe'
+    foreach ($process in @(Get-Process -Name 'adb' -ErrorAction SilentlyContinue)) {
+        if ($process.Path -and [IO.Path]::GetFullPath($process.Path) -ieq $adb) {
+            Stop-Process -Id $process.Id -ErrorAction Stop
+            if (-not $process.WaitForExit(5000)) { throw 'Khong the dung ADB. Hay dong cac chuong trinh dang dung ADB roi thu lai.' }
+        }
+    }
     Set-Location -LiteralPath ([IO.Path]::GetTempPath())
+    # Keep the uninstaller and marker until all other files are removed so a failed uninstall can be retried.
+    Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -notin @('uninstall.ps1', 'Go_cai_dat.bat', '.dls25-editor-install') } | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Recurse -Force
+    }
     Remove-Item -LiteralPath $root -Recurse -Force
     if (Test-Path -LiteralPath $registry) {
         $installed = (Get-ItemProperty -LiteralPath $registry).InstallLocation

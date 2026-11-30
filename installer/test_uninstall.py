@@ -7,6 +7,55 @@ import winreg
 
 
 class UninstallTest(unittest.TestCase):
+    def test_failed_removal_keeps_uninstaller_for_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp) / 'DLS25Editor'
+            root.mkdir()
+            marker = root / '.dls25-editor-install'
+            marker.write_text('DLS25Editor-install-v1')
+            script = root / 'uninstall.ps1'
+            shutil.copy2(pathlib.Path(__file__).with_name('uninstall.ps1'), script)
+            locked = root / 'locked.txt'
+            locked.write_text('locked')
+            with locked.open('rb'):
+                result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Yes'], capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(marker.exists())
+                self.assertTrue(script.exists())
+
+    def test_stops_only_bundled_adb_before_deleting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = pathlib.Path(tmp)
+            root = parent / 'DLS25Editor'
+            adb = root / 'runtime' / 'platform-tools' / 'adb.exe'
+            adb.parent.mkdir(parents=True)
+            (root / '.dls25-editor-install').write_text('DLS25Editor-install-v1')
+            script = root / 'uninstall.ps1'
+            shutil.copy2(pathlib.Path(__file__).with_name('uninstall.ps1'), script)
+            source = parent / 'sleeper.cs'
+            source.write_text('class Sleeper { static void Main() { System.Threading.Thread.Sleep(120000); } }')
+            csc = pathlib.Path(r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe')
+            subprocess.run([str(csc), '/nologo', '/out:' + str(adb), str(source)], check=True)
+            other_dir = parent / 'other'
+            other_dir.mkdir()
+            other_adb = other_dir / 'adb.exe'
+            shutil.copy2(adb, other_adb)
+            bundled = subprocess.Popen([str(adb)])
+            other = subprocess.Popen([str(other_adb)])
+            try:
+                self.assertIsNone(bundled.poll())
+                self.assertIsNone(other.poll())
+                result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Yes'], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIsNotNone(bundled.poll())
+                self.assertIsNone(other.poll())
+                self.assertFalse(root.exists())
+            finally:
+                for process in (bundled, other):
+                    if process.poll() is None:
+                        process.terminate()
+                    process.wait()
+
     def test_deletes_install_including_user_data_only_with_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
             parent = pathlib.Path(tmp)
