@@ -48,7 +48,7 @@ def replace_existing(blob, images, nested=False, require_all=True):
 
 
 def zstd(data, decompress=False, expected=0, level=3):
-    dll = ctypes.CDLL(str(Path('C:/Program Files/Git/mingw64/bin/libzstd.dll')))
+    dll = ctypes.CDLL(str(Path(__file__).resolve().parent / 'vendor' / 'zstd' / 'libzstd.dll'))
     if decompress:
         fn = dll.ZSTD_decompress
         fn.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t)

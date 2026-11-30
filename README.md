@@ -1,5 +1,11 @@
 # DLS25 Editor
 
+[**⬇ Tải DLS25 Editor cho Windows (Setup.exe)**](https://github.com/Anhtai0806/DLS-25-Editor/raw/refs/heads/main/DLS25-Setup.exe)
+
+Bấm liên kết trên để tải bộ cài trực tiếp. Không dùng **Code → Download ZIP** để tải setup: tệp trong ZIP có thể chỉ là tham chiếu Git LFS và không chạy được. Cần Windows 64-bit.
+
+[**⬇ Download the Windows installer**](https://github.com/Anhtai0806/DLS-25-Editor/raw/refs/heads/main/DLS25-Setup.exe). Do not use **Code → Download ZIP** for the installer: it may contain only a Git LFS pointer. Requires 64-bit Windows.
+
 English | Tiếng Việt
 
 Latest team editing: rename teams, import logos from files or HTTP/HTTPS URLs,
