@@ -73,17 +73,15 @@ def export(apk, private_data, output):
                         shutil.copyfileobj(src, dst)
             for name, data in replacements.items():
                 dest.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
-    runtime = editor.ROOT / 'runtime'
-    sdk = runtime / 'build-tools' if runtime.exists() else Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk/build-tools/36.0.0'
-    java = runtime / 'jbr' if runtime.exists() else Path('C:/Program Files/Android/Android Studio/jbr')
-    editor.command([str(sdk / 'zipalign.exe'), '-f', '-p', '4', str(unsigned), str(output)])
+    align, signer, key, java = editor.signing_tools()
+    editor.command([str(align), '-f', '-p', '4', str(unsigned), str(output)])
     env = dict(os.environ, JAVA_HOME=str(java))
-    signer = str(sdk / 'apksigner.bat')
-    subprocess.run([signer, 'sign', '--ks', str(Path.home() / '.android/debug.keystore'),
+    signer = str(signer)
+    subprocess.run([signer, 'sign', '--ks', str(key),
                     '--ks-key-alias', 'androiddebugkey', '--ks-pass', 'pass:android',
                     '--key-pass', 'pass:android', str(output)], env=env, check=True)
     subprocess.run([signer, 'verify', '--verbose', str(output)], env=env, check=True)
-    editor.command([str(sdk / 'zipalign.exe'), '-c', '-p', '4', str(output)])
+    editor.command([str(align), '-c', '-p', '4', str(output)])
     unsigned.unlink()
     print('Exported:', output, flush=True)
     print('SHA256:', editor.sha(output), flush=True)

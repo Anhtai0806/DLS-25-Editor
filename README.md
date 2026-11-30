@@ -30,11 +30,11 @@ Requirements:
 - USB debugging enabled and exactly one authorized phone connected.
 - Android SDK Build-Tools `36.0.0`.
 - Android Studio JBR at `C:\Program Files\Android\Android Studio\jbr`.
-- The matching debug key at `%USERPROFILE%\.android\debug.keystore`, alias `androiddebugkey`, password `android`.
+- The compatible debug game must be signed with the same public key bundled with the editor.
 
-The packaged installer includes Python, Pillow, ADB, Build-Tools and Java. It does not include the game or signing key. Choose a parent folder during setup; the editor is installed in its own `DLS25Editor` subfolder.
+The packaged installer includes Python, Pillow, ADB, Build-Tools, Java and the public debug signing key; it does not include the game. Anyone can use the published private key to sign apps: do not use it to establish trust or for other applications. The editor can update only a compatible game signed with this key. Choose a parent folder during setup; the editor is installed in its own `DLS25Editor` subfolder.
 
-Uninstall through Windows **Installed apps** or `Go_cai_dat.bat` in the installation folder. After confirmation, uninstall permanently deletes the entire installation folder, including backups and user files. The Android game and signing key are outside that folder.
+Uninstall through Windows **Installed apps** or `Go_cai_dat.bat` in the installation folder. After confirmation, uninstall permanently deletes the entire installation folder, including backups, user files and the bundled key. The Android game is unaffected.
 
 1. Connect the authorized phone by USB.
 2. Confirm `adb devices` shows exactly one device as `device`.
@@ -77,11 +77,11 @@ Yêu cầu:
 - Đã bật gỡ lỗi USB, cấp quyền và chỉ kết nối đúng một điện thoại.
 - Android SDK Build-Tools `36.0.0`.
 - Android Studio JBR tại `C:\Program Files\Android\Android Studio\jbr`.
-- Khóa debug tương ứng tại `%USERPROFILE%\.android\debug.keystore`, alias `androiddebugkey`, mật khẩu `android`.
+- Game debug tương thích phải được ký bằng cùng khóa công khai đi kèm editor.
 
-Bộ cài gồm Python, Pillow, ADB, Build-Tools và Java; không gồm game hoặc khóa ký. Khi cài, chọn thư mục chứa; chương trình sẽ tạo thư mục con `DLS25Editor` bên trong.
+Bộ cài gồm Python, Pillow, ADB, Build-Tools, Java và khóa ký debug công khai; không gồm game. Bất kỳ ai cũng có thể dùng khóa riêng đã công khai này để ký ứng dụng: không dùng khóa để xác nhận độ tin cậy hoặc cho ứng dụng khác. Editor chỉ cập nhật được game tương thích đã ký bằng khóa này. Khi cài, chọn thư mục chứa; chương trình sẽ tạo thư mục con `DLS25Editor` bên trong.
 
-Để gỡ editor, đóng ứng dụng rồi chọn DLS25 Editor trong **Installed apps** của Windows, hoặc chạy `Go_cai_dat.bat` trong thư mục cài đặt, sau đó nhập `YES`. Trình gỡ sẽ **xóa vĩnh viễn toàn bộ thư mục cài đặt**, bao gồm `backups`, `data` và mọi tệp khác trong đó. Hãy chuyển dữ liệu cần giữ ra ngoài trước khi gỡ. Game trên điện thoại và khóa ký nằm ngoài thư mục cài đặt. Các bản cài cũ chưa đăng ký trong Installed apps; cần gỡ hoặc di chuyển chúng trước khi cài bản mới.
+Để gỡ editor, đóng ứng dụng rồi chọn DLS25 Editor trong **Installed apps** của Windows, hoặc chạy `Go_cai_dat.bat` trong thư mục cài đặt, sau đó nhập `YES`. Trình gỡ sẽ **xóa vĩnh viễn toàn bộ thư mục cài đặt**, bao gồm `backups`, `data`, khóa đi kèm và mọi tệp khác trong đó. Hãy chuyển dữ liệu cần giữ ra ngoài trước khi gỡ. Game trên điện thoại không bị gỡ. Các bản cài cũ chưa đăng ký trong Installed apps; cần gỡ hoặc di chuyển chúng trước khi cài bản mới.
 
 1. Cắm điện thoại đã cấp quyền bằng USB.
 2. Kiểm tra `adb devices` chỉ có một thiết bị ở trạng thái `device`.

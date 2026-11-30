@@ -386,7 +386,8 @@ def signing_tools():
     runtime = ROOT / 'runtime'
     sdk = runtime / 'build-tools' if runtime.exists() else Path(os.environ.get('LOCALAPPDATA', '')) / 'Android/Sdk/build-tools/36.0.0'
     align = sdk / 'zipalign.exe'; signer = sdk / 'apksigner.bat'
-    key = Path.home() / '.android/debug.keystore'
+    bundled_key = ROOT / 'vendor' / 'signing' / 'debug.keystore'
+    key = bundled_key if bundled_key.is_file() else Path.home() / '.android/debug.keystore'
     java = runtime / 'jbr' if runtime.exists() else Path('C:/Program Files/Android/Android Studio/jbr')
     if not key.is_file():
         raise ValueError(f'Không tìm thấy khóa ký: {key}\nHãy chép debug.keystore đã dùng để ký game từ máy cũ sang đường dẫn trên. Không tạo khóa mới vì sẽ không cập nhật được game hiện tại.')
