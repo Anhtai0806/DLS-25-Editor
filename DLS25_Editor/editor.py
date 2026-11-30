@@ -2,6 +2,7 @@ import copy
 import datetime
 import hashlib
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -423,6 +424,8 @@ class App(tk.Tk):
         header = ttk.Frame(self, padding=12); header.pack(fill='x')
         ttk.Label(header, text='DLS25 DEBUG  /  SỬA CẦU THỦ', font=('Segoe UI', 17, 'bold')).pack(side='left')
         self.connect = ttk.Button(header, text='Kết nối điện thoại', command=self.connect_device); self.connect.pack(side='right')
+        self.spinner = tk.Canvas(header, width=24, height=24, highlightthickness=0, background=self.cget('background'))
+        self.spinner_job = None; self.spinner_step = 0
         ttk.Label(self, text='Chỉ chỉnh bản DLS25 Debug. Chỉ số thô: 590 tương ứng khoảng 59 trên thẻ.', padding=(12,0)).pack(anchor='w')
         self.status = tk.StringVar(value='Kết nối điện thoại qua USB và bật gỡ lỗi USB.'); ttk.Label(self,textvariable=self.status,padding=12).pack(side='bottom',fill='x')
         body = ttk.Frame(self, padding=12); body.pack(fill='both', expand=True)
@@ -611,10 +614,22 @@ class App(tk.Tk):
         bind_scroll(right)
         self.form_canvas.bind('<MouseWheel>', scroll_form)
 
-    def run(self, fn):
+    def animate_spinner(self):
+        self.spinner.delete('all')
+        for i in range(12):
+            angle = math.pi * 2 * i / 12
+            shade = 55 + ((i - self.spinner_step) % 12) * 14
+            x, y = 12 + 8 * math.sin(angle), 12 - 8 * math.cos(angle)
+            self.spinner.create_oval(x-2, y-2, x+2, y+2, fill=f'#{shade:02x}{shade:02x}{shade:02x}', outline='')
+        self.spinner_step = (self.spinner_step + 1) % 12
+        self.spinner_job = self.after(80, self.animate_spinner)
+
+    def run(self, fn, message='Đang xử lý, vui lòng chờ…'):
         self.busy = True
+        self.spinner.pack(side='right', padx=8)
+        self.animate_spinner()
         for widget,_ in self.edit_widgets:widget.configure(state='disabled')
-        self.connect.config(state='disabled'); self.save.config(state='disabled'); self.status.set('Đang xử lý, vui lòng chờ…')
+        self.connect.config(state='disabled'); self.save.config(state='disabled'); self.status.set(message)
         def worker():
             try: result=fn(); self.after(0,lambda:self.done(result,None))
             except Exception as e: self.after(0,lambda err=str(e):self.done(None,err))
@@ -622,6 +637,9 @@ class App(tk.Tk):
 
     def done(self,result,error):
         self.busy = False
+        if self.spinner_job is not None:
+            self.after_cancel(self.spinner_job); self.spinner_job = None
+        self.spinner.pack_forget()
         for widget,state in self.edit_widgets:widget.configure(state=state)
         self.update_owned_fields()
         self.connect.config(state='normal')
@@ -641,7 +659,7 @@ class App(tk.Tk):
     def connect_device(self):
         if (self.drafts or self.team_drafts) and not messagebox.askyesno('Chưa áp dụng','Kết nối lại sẽ bỏ các thay đổi chưa áp dụng. Tiếp tục?'):
             return
-        self.run(self.load)
+        self.run(self.load, 'Đang kết nối điện thoại, vui lòng chờ…')
 
     def load(self):
         serial=device(); apk=ensure_apk(serial)
@@ -1278,7 +1296,7 @@ class App(tk.Tk):
                 self.native_team_blob=team_blob;self.native_links_blob=links_blob
                 self.native_teams=team_data.read_tables(team_blob,links_blob)
             return f'Đã áp dụng {len(edits)} cầu thủ và {len(team_edits)} đội bóng. Bản sao lưu: {backup}'
-        self.run(work)
+        self.run(work, 'Đang sao lưu và áp dụng, vui lòng chờ…')
 
 
 if __name__ == '__main__':

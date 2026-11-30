@@ -4,8 +4,37 @@ using System.IO;
 using System.IO.Compression;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using System.Drawing;
 
 class Setup {
+    internal static string ChooseFolder() {
+        using (var form = new Form())
+        using (var folder = new FolderBrowserDialog()) {
+            form.Text = "DLS25 Editor - Chon thu muc cai dat";
+            form.ClientSize = new Size(620, 145);
+            form.FormBorderStyle = FormBorderStyle.FixedDialog;
+            form.StartPosition = FormStartPosition.CenterScreen;
+            form.MaximizeBox = false; form.MinimizeBox = false;
+            folder.Description = "Chon thu muc chua DLS25Editor";
+            folder.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            folder.ShowNewFolderButton = true;
+            var label = new Label { Text = "Thu muc cai dat (bam vao duong dan de chon lai):", Left = 15, Top = 15, Width = 570 };
+            var path = new TextBox { Left = 15, Top = 40, Width = 470, ReadOnly = true };
+            var browse = new Button { Text = "Chon...", Left = 495, Top = 38, Width = 105 };
+            var install = new Button { Text = "Cai dat", Left = 385, Top = 90, Width = 105 };
+            var cancel = new Button { Text = "Huy", Left = 495, Top = 90, Width = 105, DialogResult = DialogResult.Cancel };
+            Action refresh = () => path.Text = Path.Combine(folder.SelectedPath, "DLS25Editor");
+            EventHandler choose = (sender, e) => { if (folder.ShowDialog(form) == DialogResult.OK) refresh(); };
+            path.Click += choose; browse.Click += choose;
+            install.Click += (sender, e) => {
+                if (Directory.Exists(path.Text)) MessageBox.Show(form, "Thu muc da ton tai. Hay chon noi khac hoac go ban cu.", "DLS25 Setup");
+                else { form.DialogResult = DialogResult.OK; form.Close(); }
+            };
+            form.Controls.AddRange(new Control[] { label, path, browse, install, cancel });
+            form.AcceptButton = install; form.CancelButton = cancel; refresh();
+            return form.ShowDialog() == DialogResult.OK ? path.Text : null;
+        }
+    }
     internal static void Register(string target) {
         using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DLS25Editor")) {
             key.SetValue("DisplayName", "DLS25 Editor");
@@ -26,13 +55,8 @@ class Setup {
                 if (!String.IsNullOrEmpty(previous) && Directory.Exists(previous))
                     throw new Exception("DLS25 Editor da duoc cai tai: " + previous + "\nHay go ban cu truoc khi cai lai.");
             }
-            using (var folder = new FolderBrowserDialog()) {
-                folder.Description = "Chon thu muc de cai DLS25 Editor. Mot thu muc DLS25Editor se duoc tao ben trong.";
-                folder.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                folder.ShowNewFolderButton = true;
-                if (folder.ShowDialog() != DialogResult.OK) return;
-                target = Path.Combine(folder.SelectedPath, "DLS25Editor");
-            }
+            target = ChooseFolder();
+            if (target == null) return;
             if (Directory.Exists(target)) throw new Exception("Thu muc cai dat da ton tai: " + target + "\nHay sao luu du lieu va doi ten thu muc nay truoc khi cai.");
             if (MessageBox.Show("Cai DLS25 Editor vao " + target + "?\nCan vai GB dung luong trong.", "DLS25 Setup", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             using (var input = File.OpenRead(Application.ExecutablePath)) {
