@@ -12,9 +12,36 @@ FORMATION_NAMES = (
     '3-4-2-1', '3-1-2-1-3', '3-3-1-3', '4-5-1',
 )
 
+# Native lineup slots, viewed from our goal (bottom) towards the opponent.
+SLOT_POSITIONS = {
+    0: (.5, .91), 1: (.12, .74), 2: (.88, .74),
+    3: (.34, .78), 4: (.5, .78), 5: (.66, .78),
+    6: (.1, .62), 7: (.9, .62), 8: (.5, .63),
+    9: (.35, .63), 10: (.65, .63), 11: (.5, .49),
+    12: (.34, .49), 13: (.66, .49), 14: (.35, .34), 15: (.65, .34),
+    16: (.88, .46), 17: (.12, .46), 18: (.5, .34),
+    19: (.5, .12), 20: (.12, .22), 21: (.88, .22),
+    22: (.5, .25), 23: (.34, .12), 24: (.66, .12),
+}
+
 
 def formation_name(code):
     return FORMATION_NAMES[code] if 0 <= code < len(FORMATION_NAMES) else f'Mã {code} (không được hỗ trợ)'
+
+
+def lineup_positions(team):
+    players=team['players'][:11]
+    if not 0 <= team['formation'] < len(FORMATION_NAMES) or len(players)!=11 or any(p['slot'] not in SLOT_POSITIONS for p in players):
+        return {p['pid']:SLOT_POSITIONS[p['slot']] for p in players if p['slot'] in SLOT_POSITIONS}
+    rows=[1,*map(int,FORMATION_NAMES[team['formation']].split('-'))]
+    ordered=sorted(players,key=lambda p:-(.1 if p['slot']==19 else SLOT_POSITIONS[p['slot']][1]))
+    result={};cursor=0
+    for row,count in enumerate(rows):
+        line=sorted(ordered[cursor:cursor+count],key=lambda p:SLOT_POSITIONS[p['slot']][0])
+        for i,player in enumerate(line):
+            result[player['pid']]=(.5 if count==1 else .12+.76*i/(count-1),.9-.8*row/(len(rows)-1))
+        cursor+=count
+    return result
 
 
 def formation_patterns(teams):
@@ -64,8 +91,6 @@ def swap_lineup(teams_blob, links_blob, tid, first_pid, second_pid):
     if (i < 11) == (j < 11):
         raise ValueError('Hãy chọn một cầu thủ đá chính và một cầu thủ dự bị.')
     a, b = players[i], players[j]
-    if a['slot'] != b['slot']:
-        raise ValueError('Chỉ hỗ trợ đổi hai cầu thủ có cùng mã vị trí.')
     if a['flags'] != int(i < 11) or b['flags'] != int(j < 11):
         raise ValueError('Cầu thủ có vai trò đặc biệt; chưa thể đổi an toàn.')
     raw = bytearray(zlib.decompress(links_blob))
@@ -77,6 +102,7 @@ def swap_lineup(teams_blob, links_blob, tid, first_pid, second_pid):
             first, second = bytearray(raw[left:left + 8]), bytearray(raw[right:right + 8])
             struct.pack_into('<H', first, 2, int(j < 11))
             struct.pack_into('<H', second, 2, int(i < 11))
+            first[1], second[1] = b['slot'], a['slot']
             raw[left:left + 8], raw[right:right + 8] = second, first
             return zlib.compress(raw, 9)
     raise ValueError('Không tìm thấy đội trong dữ liệu.')

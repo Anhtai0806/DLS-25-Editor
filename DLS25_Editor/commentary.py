@@ -1,6 +1,7 @@
 """English commentary names and version-checked ARM64 player aliases."""
 import hashlib
 import struct
+import owned_players_patch
 
 LIBRARY = 'lib/arm64-v8a/libDLS25.so'
 BASE_HASH = 'baf106e53d988764be79dcd2b475508521634e337c9d72b8efc5bf82b5463aaf'
@@ -15,7 +16,7 @@ DEFAULT = 'Mặc định của game'
 
 def verify(data):
     patched = data[HOOK:HOOK + 4] == BRANCH and data[CAVE:TABLE] == CODE
-    clean = bytearray(data)
+    clean = bytearray(owned_players_patch.original_library(data))
     if patched:
         clean[HOOK:HOOK + 4] = ORIGINAL
         clean[CAVE:TABLE + CAPACITY * 4] = bytes(len(CODE) + CAPACITY * 4)

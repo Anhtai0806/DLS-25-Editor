@@ -414,10 +414,11 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title('DLS25 Debug · Sửa cầu thủ')
         self.geometry(f'{min(1700,self.winfo_screenwidth()-40)}x{min(900,self.winfo_screenheight()-80)}'); self.minsize(1200, 650)
-        self.serial = None; self.profile = None; self.catalog = None; self.raw = None; self.offsets = None; self.ids = []; self.all_ids = []; self.team_catalog = {}; self.native_teams = {}; self.vars = {}; self.busy = False
+        self.serial = None; self.profile = None; self.catalog = None; self.raw = None; self.offsets = None; self.ids = []; self.all_ids = []; self.team_catalog = {}; self.team_abbreviations = {}; self.native_teams = {}; self.vars = {}; self.busy = False
         self.drafts = {}; self.team_drafts = {}; self.draft_team_blob = None; self.draft_links_blob = None; self.current_pid = None; self.original_form = None; self.loading_form = False; self.edit_widgets = []
         self.commentary_voices = {}; self.commentary_aliases = {}; self.native_library = None
         self.photo_pack = None; self.photo_overrides = {}; self.preview_image = None; self.preview_photo_key = None
+        self.team_logo_textures={};self.team_logo_image=None
         self.protocol('WM_DELETE_WINDOW', self.close)
         header = ttk.Frame(self, padding=12); header.pack(fill='x')
         ttk.Label(header, text='DLS25 DEBUG  /  SỬA CẦU THỦ', font=('Segoe UI', 17, 'bold')).pack(side='left')
@@ -448,21 +449,38 @@ class App(tk.Tk):
         self.pending_label=tk.StringVar(value='0 cầu thủ chờ áp dụng');ttk.Label(left,textvariable=self.pending_label).pack(anchor='w',pady=(6,0))
         content_panel = ttk.Frame(body); content_panel.pack(side='left', fill='both', expand=True)
         self.team_view=ttk.Frame(content_panel,padding=12)
-        self.team_title=ttk.Label(self.team_view,text='Chọn một đội',font=('Segoe UI',18,'bold'));self.team_title.pack(anchor='w')
-        self.team_details=tk.StringVar(value='');ttk.Label(self.team_view,textvariable=self.team_details,font=('Segoe UI',11),wraplength=700).pack(anchor='w',pady=(8,12))
-        team_actions=ttk.Frame(self.team_view);team_actions.pack(anchor='w',pady=(0,20))
-        logo_button=ttk.Button(team_actions,text='Sửa logo',command=self.change_team_logo);logo_button.pack(side='left',padx=(0,8));self.edit_widgets.append((logo_button,'normal'))
-        logo_url_button=ttk.Button(team_actions,text='Logo từ URL',command=lambda:self.change_team_logo(from_url=True));logo_url_button.pack(side='left',padx=(0,8));self.edit_widgets.append((logo_url_button,'normal'))
-        name_button=ttk.Button(team_actions,text='Sửa tên',command=self.rename_team);name_button.pack(side='left',padx=(0,8));self.edit_widgets.append((name_button,'normal'))
-        lineup_button=ttk.Button(team_actions,text='Sửa đội hình',command=self.show_team_lineup);lineup_button.pack(side='left');self.edit_widgets.append((lineup_button,'normal'))
-        ttk.Label(self.team_view,text='Sơ đồ đội bóng',font=('Segoe UI',12,'bold')).pack(anchor='w')
+        team_controls=ttk.Frame(self.team_view);team_controls.pack(side='left',fill='y')
+        self.team_title=ttk.Label(team_controls,text='Chọn một đội',font=('Segoe UI',18,'bold'),wraplength=280);self.team_title.pack(anchor='w')
+        team_identity=ttk.Frame(team_controls);team_identity.pack(anchor='w',pady=(8,4))
+        self.team_logo_canvas=tk.Canvas(team_identity,width=100,height=100,bg='#dddddd',highlightthickness=0);self.team_logo_canvas.pack(side='left',padx=(0,8))
+        self.team_details=tk.StringVar(value='');ttk.Label(team_identity,textvariable=self.team_details,font=('Segoe UI',10),wraplength=165).pack(side='left')
+        self.team_logo_status=tk.StringVar(value='Chọn đội để xem logo')
+        ttk.Label(team_controls,textvariable=self.team_logo_status,wraplength=280).pack(anchor='w',pady=(0,10))
+        team_actions=ttk.Frame(team_controls);team_actions.pack(anchor='w',pady=(0,20))
+        logo_button=ttk.Button(team_actions,text='Sửa logo',command=self.change_team_logo);logo_button.grid(row=0,column=0,sticky='ew',padx=2,pady=3);self.edit_widgets.append((logo_button,'normal'))
+        logo_url_button=ttk.Button(team_actions,text='Logo từ URL',command=lambda:self.change_team_logo(from_url=True));logo_url_button.grid(row=0,column=1,sticky='ew',padx=2,pady=3);self.edit_widgets.append((logo_url_button,'normal'))
+        name_button=ttk.Button(team_actions,text='Sửa tên',command=self.rename_team);name_button.grid(row=1,column=0,sticky='ew',padx=2,pady=3);self.edit_widgets.append((name_button,'normal'))
+        lineup_button=ttk.Button(team_actions,text='Sửa đội hình',command=self.show_team_lineup);lineup_button.grid(row=1,column=1,sticky='ew',padx=2,pady=3);self.edit_widgets.append((lineup_button,'normal'))
+        ttk.Label(team_controls,text='Sơ đồ đội bóng',font=('Segoe UI',12,'bold')).pack(anchor='w')
         self.team_formation=tk.StringVar(value='3 - 4-2-3-1')
-        self.formation_picker=ttk.Combobox(self.team_view,textvariable=self.team_formation,state='readonly',width=38);self.formation_picker.pack(anchor='w',pady=(6,8));self.edit_widgets.append((self.formation_picker,'readonly'))
+        self.formation_picker=ttk.Combobox(team_controls,textvariable=self.team_formation,state='readonly',width=28);self.formation_picker.pack(anchor='w',pady=(6,8));self.edit_widgets.append((self.formation_picker,'readonly'))
         self.formation_picker.bind('<MouseWheel>', lambda event: 'break')
-        formation_button=ttk.Button(self.team_view,text='Lưu nháp sơ đồ',command=self.change_team_formation);formation_button.pack(anchor='w');self.edit_widgets.append((formation_button,'normal'))
-        ttk.Label(self.team_view,text='Sơ đồ giữ thứ tự 11 cầu thủ và có thể xếp họ trái vị trí. Các mã chưa có mẫu không thể áp dụng.',wraplength=650).pack(anchor='w',pady=(10,0))
+        formation_button=ttk.Button(team_controls,text='Lưu nháp sơ đồ',command=self.change_team_formation);formation_button.pack(anchor='w');self.edit_widgets.append((formation_button,'normal'))
+        ttk.Label(team_controls,text='Sơ đồ giữ thứ tự 11 cầu thủ và có thể xếp họ trái vị trí. Các mã chưa có mẫu không thể áp dụng.',wraplength=280).pack(anchor='w',pady=(10,0))
+        self.team_abbreviation=tk.StringVar()
+        ttk.Label(team_controls,textvariable=self.team_abbreviation,wraplength=280).pack(anchor='w',pady=(18,6))
+        abbr_button=ttk.Button(team_controls,text='Sửa tên viết tắt trong trận',command=lambda:self.rename_team(abbreviated=True));abbr_button.pack(anchor='w');self.edit_widgets.append((abbr_button,'normal'))
+        pitch_panel=ttk.LabelFrame(self.team_view,text='Đội hình ra sân',padding=8);pitch_panel.pack(side='right',fill='both',expand=True,padx=(16,0))
+        self.pitch=tk.Canvas(pitch_panel,width=460,height=440,bg='#21683d',highlightthickness=0);self.pitch.pack(fill='both',expand=True)
+        self.pitch.bind('<Configure>',lambda event:self.draw_team_pitch())
+        self.pitch_players={};self.lineup_slot_pid=None;self.replacement_ids=[]
+        self.lineup_selection=tk.StringVar(value='Bấm vào cầu thủ trên sân để chọn người thay thế.')
+        ttk.Label(pitch_panel,textvariable=self.lineup_selection,wraplength=440).pack(anchor='w',pady=6)
+        self.replacement_picker=ttk.Combobox(pitch_panel,state='readonly',width=36);self.replacement_picker.pack(fill='x');self.edit_widgets.append((self.replacement_picker,'readonly'))
+        self.replacement_picker.bind('<MouseWheel>',lambda event:'break')
+        replace_button=ttk.Button(pitch_panel,text='Lưu nháp thay cầu thủ',command=self.replace_pitch_player);replace_button.pack(anchor='w',pady=6);self.edit_widgets.append((replace_button,'normal'))
         self.lineup_window=tk.Toplevel(self.team_view);self.lineup_window.title('Sửa đội hình');self.lineup_window.withdraw();self.lineup_window.protocol('WM_DELETE_WINDOW',self.lineup_window.withdraw)
-        ttk.Label(self.lineup_window,text='Giữ Ctrl để chọn một cầu thủ đá chính và một cầu thủ dự bị cùng mã vị trí.',wraplength=540,padding=10).pack(anchor='w')
+        ttk.Label(self.lineup_window,text='Giữ Ctrl để chọn một cầu thủ đá chính và một cầu thủ dự bị. Vị trí trên sân được giữ nguyên.',wraplength=540,padding=10).pack(anchor='w')
         self.team_players=tk.Listbox(self.lineup_window,width=65,height=20,exportselection=False,selectmode='extended');self.team_players.pack(fill='both',expand=True,padx=10);self.edit_widgets.append((self.team_players,'normal'))
         lineup_actions=ttk.Frame(self.lineup_window,padding=10);lineup_actions.pack(fill='x')
         swap_button=ttk.Button(lineup_actions,text='Đổi đá chính / dự bị',command=self.swap_team_players);swap_button.pack(side='left');self.edit_widgets.append((swap_button,'normal'))
@@ -631,6 +649,8 @@ class App(tk.Tk):
         native_team_blob=read_private(serial,'files/teams.dat');native_links_blob=read_private(serial,'files/teamplayerlinks.dat')
         with zipfile.ZipFile(apk) as z:
             catalog=json.loads(z.read(CATALOG)); native=z.read(commentary.LIBRARY); teams=json.loads(z.read(TEAMS))
+            abbreviations=team_names.abbreviations(z.read('assets/data/text.pak'))
+            logos=team_logo.logo_textures(z.read('assets/data/fe.pak'))
             config=json.loads(z.read(CONFIG)); bundle=json.loads(z.read(PHOTO_BUNDLE)); native_teams=team_data.read_tables(native_team_blob,native_links_blob)
             photo_asset=next(x['asset'] for x in bundle['packs'] if x['identifier']=='PlayerPhotos')
             photo_pack=z.read('assets/'+photo_asset)
@@ -643,7 +663,7 @@ class App(tk.Tk):
         self.commentary_voices=commentary.voices(native);self.commentary_aliases=commentary.aliases(native);self.native_library=native
         self.commentary_field['values']=(commentary.DEFAULT,*self.commentary_voices)
         self.serial,self.profile,self.catalog,self.raw,self.offsets=serial,profile,catalog,raw,offsets
-        self.team_catalog=teams;self.native_teams=native_teams;self.native_team_blob=native_team_blob;self.native_links_blob=native_links_blob
+        self.team_catalog=teams;self.team_abbreviations=abbreviations;self.team_logo_textures=logos;self.native_teams=native_teams;self.native_team_blob=native_team_blob;self.native_links_blob=native_links_blob
         return f'Đã kết nối. Có {len(profile["Prf"]["DrT"]["Man"]["LU"])} cầu thủ trong đội.'
 
     def reset_drafts(self):
@@ -670,11 +690,13 @@ class App(tk.Tk):
         if self.catalog is None:return
         self.formation_picker['values']=[f'{code} - {team_data.formation_name(code)}' for code in sorted(team_data.formation_patterns(self.native_teams))]
         self.team_formation.set('')
+        self.clear_team_pitch()
         names=self.team_names_preview();ids=set(map(int,names)) | set(self.native_teams)
         for item in self.catalog['players'].values():ids.update(item.get('native_teams',[]))
         term=search_text(self.team_search.get())
         rows=sorted((search_text(names.get(str(t),f'Đội ID {t}')),t) for t in ids if term in search_text(names.get(str(t),f'Đội ID {t}')) or term in str(t))
         self.team_list.delete(0,'end');self.team_players.delete(0,'end');self.team_info.set('Chọn một đội');self.team_player_ids=[];self.team_ids=[t for _,t in rows]
+        self.show_team_logo()
         for _,tid in rows:self.team_list.insert('end',f'{names.get(str(tid),f"Đội ID {tid}")}  ·  {tid}')
 
     def selected_team(self,event=None):
@@ -685,6 +707,10 @@ class App(tk.Tk):
         self.team_formation.set('')
         self.player_view.pack_forget();self.team_view.pack(fill='both',expand=True)
         self.team_title.config(text=self.team_names_preview().get(str(tid),f'Đội ID {tid}'))
+        self.show_team_logo()
+        abbr=self.team_drafts.get(tid,{}).get('abbreviation',self.team_abbreviations.get(str(tid),'Chưa có dữ liệu'))
+        self.team_abbreviation.set(f'Tên viết tắt: {abbr}')
+        self.clear_team_pitch()
         if team is None:
             self.team_info.set('Chưa có bản ghi đội trong dữ liệu native.');self.team_details.set(f'ID đội: {tid}\nChưa có bản ghi đội trong dữ liệu native.');self.team_players.delete(0,'end');self.team_player_ids=[];return
         formation=team_data.formation_name(team['formation'])
@@ -700,22 +726,108 @@ class App(tk.Tk):
             rows.append((pid,f'{"Đá chính" if index < 11 else "Dự bị"} · VT {entry["slot"]} · áo {entry["shirt"]} · {name} · {pid}'))
         self.team_players.delete(0,'end');self.team_player_ids=[pid for pid,_ in rows]
         for _,label in rows:self.team_players.insert('end',label)
+        self.draw_team_pitch()
+
+    def show_team_logo(self):
+        from PIL import Image, ImageTk
+        self.team_logo_canvas.delete('all');self.team_logo_image=None
+        self.team_logo_status.set('Chọn đội để xem logo')
+        if not self.team_list.curselection():return
+        tid=self.team_ids[self.team_list.curselection()[0]]
+        draft=self.team_drafts.get(tid,{}).get('logo')
+        try:
+            if draft:
+                image=team_logo.prepare_image(BytesIO(draft))
+            elif tid in self.team_logo_textures:
+                image=team_logo.decode_texture(self.team_logo_textures[tid])
+            else:
+                self.team_logo_status.set('Đội này chưa có ảnh logo');return
+            self.team_logo_image=ImageTk.PhotoImage(image.resize((96,96),Image.Resampling.LANCZOS))
+            self.team_logo_canvas.create_image(50,50,image=self.team_logo_image)
+            self.team_logo_status.set('Logo nháp · chưa áp dụng' if draft else 'Logo trong game')
+        except (ValueError,OSError,struct.error):
+            self.team_logo_status.set('Không thể xem ảnh logo của đội này')
+
+    def team_player_name(self, pid):
+        draft=self.drafts.get(pid)
+        if draft:return (draft['first']+' '+draft['last']).strip()
+        if self.offsets and pid in self.offsets:
+            off=self.offsets[pid]
+            return (read_name(self.raw,off,32)+' '+read_name(self.raw,off+32,48)).strip()
+        return self.catalog.get('players',{}).get(str(pid),{}).get('name',f'ID {pid}') if self.catalog else f'ID {pid}'
+
+    def clear_team_pitch(self):
+        self.pitch.delete('all');self.pitch_players={};self.lineup_slot_pid=None
+        self.replacement_ids=[];self.replacement_picker.set('');self.replacement_picker['values']=()
+        self.lineup_selection.set('Bấm vào cầu thủ trên sân để chọn người thay thế.')
+
+    def draw_team_pitch(self):
+        self.pitch.delete('all');self.pitch_players={}
+        if not self.team_list.curselection():return
+        team=self.native_teams.get(self.team_ids[self.team_list.curselection()[0]])
+        if not team:return
+        w=max(240,self.pitch.winfo_width());h=max(240,self.pitch.winfo_height())
+        self.pitch.create_rectangle(18,18,w-18,h-18,outline='white')
+        self.pitch.create_line(18,h/2,w-18,h/2,fill='white')
+        self.pitch.create_oval(w/2-40,h/2-40,w/2+40,h/2+40,outline='white')
+        for y1,y2 in ((18,70),(h-70,h-18)):
+            self.pitch.create_rectangle(w*.32,y1,w*.68,y2,outline='white')
+        positions=team_data.lineup_positions(team)
+        for entry in team['players'][:11]:
+            position=positions.get(entry['pid'])
+            if position is None:
+                self.pitch.create_text(w/2,32,text='Có mã vị trí chưa hỗ trợ hiển thị.',fill='white');continue
+            x,y=40+position[0]*(w-80),18+position[1]*(h-50)
+            pid=entry['pid'];tag=f'player_{pid}'
+            neighbors=[abs(position[0]-p[0])*(w-80) for other,p in positions.items() if other!=pid and p[1]==position[1]]
+            label_width=min(110,min(neighbors)-2) if neighbors else 110
+            self.pitch.create_oval(x-13,y-15,x+13,y+11,fill='#f9d65c' if pid==self.lineup_slot_pid else '#edf3ff',outline='',tags=tag)
+            self.pitch.create_text(x,y-2,text=str(entry['shirt']),tags=tag)
+            self.pitch.create_text(x,y+17,text=self.team_player_name(pid),width=label_width,anchor='n',fill='white',font=('Segoe UI',8 if label_width<80 else 9,'bold'),tags=tag)
+            self.pitch.tag_bind(tag,'<Button-1>',lambda event,p=pid:self.select_pitch_player(p))
+            self.pitch_players[pid]=(x,y)
+
+    def select_pitch_player(self, pid):
+        if self.busy or not self.team_list.curselection():return
+        team=self.native_teams.get(self.team_ids[self.team_list.curselection()[0]])
+        if not team or pid not in [p['pid'] for p in team['players'][:11]]:return
+        self.lineup_slot_pid=pid
+        self.replacement_ids=[p['pid'] for p in team['players'][11:] if p['flags']==0]
+        self.replacement_picker['values']=[f'{self.team_player_name(p)} · {p}' for p in self.replacement_ids]
+        self.replacement_picker.set('')
+        self.lineup_selection.set(f'Thay {self.team_player_name(pid)} bằng cầu thủ dự bị:' if self.replacement_ids else 'Đội này không có cầu thủ dự bị có thể thay.')
+        self.draw_team_pitch()
+
+    def replace_pitch_player(self):
+        if self.busy or not self.team_list.curselection():return
+        index=self.replacement_picker.current()
+        if self.lineup_slot_pid is None or index<0:
+            messagebox.showinfo('Chọn cầu thủ','Bấm vào cầu thủ trên sân và chọn cầu thủ dự bị thay vào.');return
+        tid=self.team_ids[self.team_list.curselection()[0]]
+        try:
+            teams=self.draft_team_blob or self.native_team_blob
+            links=team_data.swap_lineup(teams,self.draft_links_blob or self.native_links_blob,tid,self.lineup_slot_pid,self.replacement_ids[index])
+        except ValueError as e:
+            messagebox.showerror('Không thể đổi đội hình',str(e));return
+        self.stage_team_tables(tid,teams,links)
 
     def show_team_lineup(self):
         if not self.team_list.curselection() or not self.team_player_ids:
             messagebox.showinfo('Chọn đội','Hãy chọn đội có dữ liệu cầu thủ.');return
         self.lineup_window.deiconify();self.lineup_window.lift()
 
-    def rename_team(self):
+    def rename_team(self, abbreviated=False):
         if not self.team_list.curselection():
             messagebox.showinfo('Chọn đội','Hãy chọn một đội trong danh sách.');return
         tid=self.team_ids[self.team_list.curselection()[0]]
-        name=simpledialog.askstring('Sửa tên đội','Tên mới (tối đa 40 đơn vị UTF-16):',initialvalue=self.team_names_preview().get(str(tid),''),parent=self)
+        field='abbreviation' if abbreviated else 'name'
+        current=self.team_drafts.get(tid,{}).get(field,self.team_abbreviations.get(str(tid),'')) if abbreviated else self.team_names_preview().get(str(tid),'')
+        name=simpledialog.askstring('Sửa tên viết tắt trong trận' if abbreviated else 'Sửa tên đội','Tên mới (tối đa 40 đơn vị UTF-16):',initialvalue=current,parent=self)
         if name is None:return
         name=name.strip()
         if not name or '\0' in name or len(name.encode('utf-16le'))>80:
             messagebox.showerror('Tên không hợp lệ','Hãy nhập tên không rỗng, tối đa 40 đơn vị UTF-16.');return
-        self.team_drafts.setdefault(tid,{})['name']=name
+        self.team_drafts.setdefault(tid,{})[field]=name
         self.update_pending();self.fill_teams()
         self.team_list.selection_set(self.team_ids.index(tid));self.selected_team()
         self.status.set('Đã lưu nháp tên đội. Bấm Sao lưu và áp dụng để lưu vào game.')
@@ -737,6 +849,7 @@ class App(tk.Tk):
                 image.verify()
             self.team_drafts.setdefault(tid,{})['logo']=data
             self.after(0,self.update_pending)
+            self.after(0,self.show_team_logo)
             return 'Đã lưu nháp logo. Bấm Sao lưu và áp dụng để lưu vào game.'
         self.run(work)
 
@@ -1094,11 +1207,16 @@ class App(tk.Tk):
                         key='assets/data/text.pak'
                         team_assets[key]=team_names.rename(team_assets.get(key) or z.read(key),tid,values['name'])
                         teams_catalog['names'][str(tid)]=values['name']
+                    if 'abbreviation' in values:
+                        key='assets/data/text.pak'
+                        team_assets[key]=team_names.rename(team_assets.get(key) or z.read(key),tid,values['abbreviation'],abbreviated=True)
                     if 'logo' in values:
                         key='assets/data/fe.pak'
                         team_assets[key]=team_logo.replace(team_assets.get(key) or z.read(key),tid,BytesIO(values['logo']))
                 if any('name' in v for v in team_edits.values()):
                     team_assets[TEAMS]=json.dumps(teams_catalog,ensure_ascii=False,separators=(',',':')).encode()
+                abbreviations=team_names.abbreviations(team_assets.get('assets/data/text.pak') or z.read('assets/data/text.pak')) if any('abbreviation' in v for v in team_edits.values()) else self.team_abbreviations
+                logos=team_logo.logo_textures(team_assets['assets/data/fe.pak']) if 'assets/data/fe.pak' in team_assets else self.team_logo_textures
                 if images:
                     config=json.loads(z.read(CONFIG))
             old_teams=old_links=None
@@ -1155,7 +1273,7 @@ class App(tk.Tk):
             self.profile=new_profile; self.catalog=new_catalog; self.raw,self.offsets=parse_table(new_players)
             self.photo_overrides.update(images);self.preview_photo_key=None
             self.commentary_aliases=aliases;self.native_library=new_native if new_native is not None else native
-            self.team_catalog=teams_catalog
+            self.team_catalog=teams_catalog;self.team_abbreviations=abbreviations;self.team_logo_textures=logos
             if team_blob is not None:
                 self.native_team_blob=team_blob;self.native_links_blob=links_blob
                 self.native_teams=team_data.read_tables(team_blob,links_blob)

@@ -3,9 +3,7 @@ import struct
 import avatar_pack
 
 
-def rename(text_pak, team_id, name):
-    if not isinstance(name, str) or not name.strip() or '\0' in name or len(name.encode('utf-16le')) > 80:
-        raise ValueError('Tên đội phải có nội dung và tối đa 40 đơn vị UTF-16.')
+def _read(text_pak):
     data = bytearray(text_pak)
     if len(data) < 16:
         raise ValueError('Gói ngôn ngữ không hợp lệ.')
@@ -39,7 +37,24 @@ def rename(text_pak, team_id, name):
     keys = raw[152:start].decode('utf-16le').split('\0')
     if len(keys) != number + 1 or keys[-1]:
         raise ValueError('Danh sách mã tên đội bị lỗi.')
-    key = f'TXT_TEAMNAMELONG_{team_id}'
+    return data, pos, raw, keys, start, offset, compressed_size
+
+
+def abbreviations(text_pak):
+    _, _, raw, keys, start, _, _ = _read(text_pak)
+    length = struct.unpack_from('<I', raw, 32)[0]
+    values = raw[start:start + length].decode('utf-16le').split('\0')
+    if length % 2 or start + length > len(raw) or len(values) != len(keys) or values[-1]:
+        raise ValueError('Danh sách tên đội bị lỗi.')
+    return {key.removeprefix('TXT_TEAMNAMEABBR_'): value for key, value in zip(keys, values)
+            if key.startswith('TXT_TEAMNAMEABBR_')}
+
+
+def rename(text_pak, team_id, name, abbreviated=False):
+    if not isinstance(name, str) or not name.strip() or '\0' in name or len(name.encode('utf-16le')) > 80:
+        raise ValueError('Tên đội phải có nội dung và tối đa 40 đơn vị UTF-16.')
+    data, pos, raw, keys, start, offset, compressed_size = _read(text_pak)
+    key = f'TXT_TEAMNAME{"ABBR" if abbreviated else "LONG"}_{team_id}'
     if keys.count(key) != 1:
         raise ValueError('Đội này không có tên chỉnh được trong game.')
     target = keys.index(key)
@@ -50,7 +65,7 @@ def rename(text_pak, team_id, name):
         if length % 2 or cursor + length > len(raw):
             raise ValueError('Dữ liệu ngôn ngữ bị lỗi.')
         values = raw[cursor:cursor + length].decode('utf-16le').split('\0')
-        if len(values) != number + 1 or values[-1]:
+        if len(values) != len(keys) or values[-1]:
             raise ValueError('Danh sách tên đội bị lỗi.')
         values[target] = name.strip()
         block = '\0'.join(values).encode('utf-16le')
@@ -60,9 +75,16 @@ def rename(text_pak, team_id, name):
         raise ValueError('Dữ liệu ngôn ngữ còn thừa.')
     struct.pack_into('<I', result, 20, len(result))
     packed = avatar_pack.zstd(bytes(result), level=15)
-    if len(packed) > compressed_size:
-        raise ValueError('Tên mới không vừa vùng lưu của gói ngôn ngữ.')
-    data[offset:offset + compressed_size] = packed + bytes(compressed_size - len(packed))
+    # Keep following assets aligned when the translated table grows.
+    stored = packed + bytes((compressed_size - len(packed)) % 4)
+    delta = len(stored) - compressed_size
+    index = 16 + struct.unpack_from('<I', data, 4)[0] * 20
+    for i in range(struct.unpack_from('<I', data, 8)[0]):
+        at = index + 24 * i + 8
+        other_offset = struct.unpack_from('<I', data, at)[0]
+        if other_offset > offset:
+            struct.pack_into('<I', data, at, other_offset + delta)
+    data[offset:offset + compressed_size] = stored
     struct.pack_into('<I', data, pos + 4, len(result))
     struct.pack_into('<I', data, pos + 20, len(packed))
     return bytes(data)

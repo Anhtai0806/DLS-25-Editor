@@ -56,8 +56,11 @@ The game is stopped while data is being changed and started again afterward. Eac
 
 - Search and select a team in **Đội bóng / Teams**.
 - **Sửa tên / Edit name**: update the long team name in the supported language/catalog data. The short name is not changed.
+- **Sửa tên viết tắt trong trận / Edit match abbreviation**: edit the match abbreviation independently of the long name.
+- **Đội hình ra sân / Starting lineup**: the pitch on the right shows the eleven starters in formation. Click a player, choose a substitute, then click **Lưu nháp thay cầu thủ**. The player keeps their shirt number and takes the selected slot.
 - **Sửa logo / Edit logo**: replace the Android ETC2 team logo using PNG/JPEG/WebP when the team has the required original textures. Pillow and the bundled `etcpak` dependency are required for this operation.
-- **Sửa đội hình / Edit lineup**: hold Ctrl and select one starting player and one substitute with the same position code, then swap them. Players with special roles cannot be swapped.
+- **Logo preview**: selecting a team shows its saved logo. A replacement from a file or URL appears immediately with **Logo nháp · chưa áp dụng**; after saving, the preview uses the saved game texture. The bundled `texture2ddecoder` reads existing logos.
+- **Sửa đội hình / Edit lineup**: hold Ctrl and select one starting player and one substitute, then swap them while preserving the pitch slots. Players with special roles cannot be swapped.
 - **Áp dụng sơ đồ / Apply formation**: change a supported formation. The tool keeps the existing eleven players, so an unusual position assignment may occur. Only formation codes with a known data pattern are safe to use; codes 3 and 20 have been checked more directly.
 
 #### Other supported patch
@@ -122,8 +125,11 @@ Khi lưu, game được đóng, APK được xây dựng/căn chỉnh/ký/cài l
 
 - Tìm và chọn đội trong tab **Đội bóng**.
 - **Sửa tên**: cập nhật tên dài trong dữ liệu ngôn ngữ/catalog được hỗ trợ; không đổi tên viết tắt.
+- **Sửa tên viết tắt trong trận**: chỉnh riêng tên viết tắt, không đổi tên dài.
+- **Đội hình ra sân**: sân bên phải hiển thị 11 cầu thủ theo sơ đồ. Bấm cầu thủ trên sân, chọn người dự bị và bấm **Lưu nháp thay cầu thủ**. Cầu thủ giữ số áo của mình và nhận vị trí vừa chọn.
 - **Sửa logo**: thay logo Android ETC2 bằng PNG/JPEG/WebP nếu đội có đủ texture gốc; thao tác này cần Pillow và `etcpak` đi kèm.
-- **Sửa đội hình**: giữ Ctrl chọn một cầu thủ đá chính và một cầu thủ dự bị cùng mã vị trí, sau đó đổi chỗ. Cầu thủ có vai trò đặc biệt không đổi được.
+- **Xem trước logo**: chọn đội để xem logo đã lưu trong game. Khi đổi ảnh từ tệp hoặc URL, ảnh mới hiện ngay với nhãn **Logo nháp · chưa áp dụng**. Sau khi lưu thành công, ảnh xem trước đọc lại từ dữ liệu game đã lưu.
+- **Sửa đội hình**: giữ Ctrl chọn một cầu thủ đá chính và một cầu thủ dự bị, sau đó đổi chỗ và giữ nguyên vị trí trên sân. Cầu thủ có vai trò đặc biệt không đổi được.
 - **Áp dụng sơ đồ**: đổi sơ đồ được hỗ trợ. Công cụ giữ nguyên 11 cầu thủ hiện có nên có thể tạo vị trí không tự nhiên; chỉ nên dùng mã có mẫu dữ liệu đã biết, trong đó mã 3 và 20 đã được kiểm tra rõ hơn.
 
 #### Bản vá khác

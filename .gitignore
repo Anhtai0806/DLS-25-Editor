@@ -4,3 +4,6 @@ DLS25_Editor/backups/
 *.pyc
 *.iobj
 *.ipdb
+releases/*.apk
+releases/*.idsig
+analysis_dls25/
