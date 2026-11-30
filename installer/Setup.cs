@@ -23,7 +23,7 @@ class Setup {
                 }
             }
             ZipFile.ExtractToDirectory(temp, target);
-            MessageBox.Show("Da cai xong. Mo thu muc cai dat va chay Chay_ung_dung.bat.\nCan tu cai game debug tuong thich va cung cap dung debug.keystore.", "DLS25 Setup");
+            MessageBox.Show("Da cai xong. Chay Chay_ung_dung.bat de mo editor, Go_cai_dat.bat de go.\nCan tu cai game debug tuong thich va cung cap dung debug.keystore.", "DLS25 Setup");
             Process.Start("explorer.exe", target);
         } catch (Exception e) { MessageBox.Show(e.Message, "Khong the cai dat", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         finally { if (File.Exists(temp)) File.Delete(temp); }

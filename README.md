@@ -73,6 +73,8 @@ Yêu cầu:
 
 Bộ cài thường đã gồm Python, Pillow, ADB, Build-Tools và Java; không gồm game hoặc khóa ký.
 
+Để gỡ editor, đóng ứng dụng rồi chạy `Go_cai_dat.bat` trong thư mục cài đặt và nhập `YES`. Trình gỡ giữ lại thư mục `backups`, `data` và các tệp không thuộc bộ cài; không gỡ game trên điện thoại hoặc xóa khóa ký. Bản cài cũ chưa có trình gỡ: sao lưu dữ liệu rồi xóa thủ công, hoặc đổi tên thư mục cũ trước khi cài bản mới.
+
 1. Cắm điện thoại đã cấp quyền bằng USB.
 2. Kiểm tra `adb devices` chỉ có một thiết bị ở trạng thái `device`.
 3. Nhấp đúp `DLS25_Editor\Chay_ung_dung.bat`.
