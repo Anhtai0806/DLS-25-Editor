@@ -52,10 +52,18 @@ BEARD_STYLES = ('Không râu', 'Ria mép', 'Râu dê', 'Râu quai hàm', 'Râu m
 POSITIONS = {0:('GK · Thủ môn',0),1:('LB · Hậu vệ trái',1),2:('RB · Hậu vệ phải',1),3:('CB · Trung vệ (mã 3)',1),4:('CB · Trung vệ (mã 4)',1),5:('CB · Trung vệ',1),6:('LWB · Hậu vệ biên trái',1),7:('RWB · Hậu vệ biên phải',2),8:('DM · Tiền vệ phòng ngự',2),11:('CM · Tiền vệ trung tâm',2),16:('RM · Tiền vệ phải',2),17:('LM · Tiền vệ trái',2),18:('AM · Tiền vệ tấn công',2),19:('CF · Tiền đạo cắm',3),20:('LW · Tiền đạo cánh trái',3),21:('RW · Tiền đạo cánh phải',3),22:('SS · Hộ công',3)}
 
 
+def adb_executable():
+    bundled = ROOT / 'runtime' / 'platform-tools' / 'adb.exe'
+    return str(bundled) if bundled.exists() else 'adb'
+
+
 def command(args, data=None):
-    if args[0] == 'adb' and (ROOT / 'runtime' / 'platform-tools' / 'adb.exe').exists():
-        args = [str(ROOT / 'runtime' / 'platform-tools' / 'adb.exe'), *args[1:]]
-    p = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    if args[0] == 'adb':
+        args = [adb_executable(), *args[1:]]
+    try:
+        p = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except FileNotFoundError as e:
+        raise RuntimeError(f'Không tìm thấy chương trình cần chạy: {args[0]}') from e
     if p.returncode:
         raise RuntimeError((p.stderr or p.stdout).decode('utf-8', errors='replace').strip())
     return p.stdout
@@ -75,6 +83,17 @@ def adb(serial, *args, data=None):
 
 def read_private(serial, name):
     return adb(serial, 'exec-out', 'run-as', PACKAGE, 'cat', name)
+
+
+def private_path_available(serial, path):
+    executable = adb_executable()
+    try:
+        result = subprocess.run([executable, '-s', serial, 'shell', 'run-as', PACKAGE, 'test', '-e', path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except FileNotFoundError as e:
+        raise RuntimeError(f'Không tìm thấy chương trình ADB: {executable}') from e
+    if result.returncode not in (0, 1) or result.stderr.strip():
+        raise RuntimeError('Không kiểm tra được tệp ảnh trên điện thoại.')
+    return result.returncode == 1
 
 
 def write_private(serial, name, data):
@@ -363,14 +382,22 @@ def ensure_apk(serial):
     return apk
 
 
-def rebuild(apk, catalog, players, images=None, native_library=None, extra_assets=None):
+def signing_tools():
     runtime = ROOT / 'runtime'
     sdk = runtime / 'build-tools' if runtime.exists() else Path(os.environ.get('LOCALAPPDATA', '')) / 'Android/Sdk/build-tools/36.0.0'
     align = sdk / 'zipalign.exe'; signer = sdk / 'apksigner.bat'
     key = Path.home() / '.android/debug.keystore'
     java = runtime / 'jbr' if runtime.exists() else Path('C:/Program Files/Android/Android Studio/jbr')
-    if not all(p.exists() for p in (align, signer, key, java)):
-        raise ValueError('Thiếu Android SDK 36.0.0, Android Studio JBR hoặc debug.keystore đã dùng để ký game.')
+    if not key.is_file():
+        raise ValueError(f'Không tìm thấy khóa ký: {key}\nHãy chép debug.keystore đã dùng để ký game từ máy cũ sang đường dẫn trên. Không tạo khóa mới vì sẽ không cập nhật được game hiện tại.')
+    for tool in (align, signer, java / 'bin' / 'java.exe'):
+        if not tool.is_file():
+            raise ValueError(f'Không tìm thấy công cụ cần thiết: {tool}. Hãy cài lại DLS25 Editor.')
+    return align, signer, key, java
+
+
+def rebuild(apk, catalog, players, images=None, native_library=None, extra_assets=None):
+    align, signer, key, java = signing_tools()
     unsigned, signed = WORK / 'unsigned.apk', WORK / 'updated.apk'
     replacements = {CATALOG: json.dumps(catalog, ensure_ascii=False, separators=(',', ':')).encode(), PLAYERS: players}
     if native_library is not None:
@@ -405,7 +432,10 @@ def rebuild(apk, catalog, players, images=None, native_library=None, extra_asset
             raise ValueError('APK thiếu dữ liệu cầu thủ cần cập nhật.')
     command([str(align), '-f', '-p', '4', str(unsigned), str(signed)])
     env = os.environ.copy(); env['JAVA_HOME'] = str(java)
-    p = subprocess.run([str(signer), 'sign', '--ks', str(key), '--ks-key-alias', 'androiddebugkey', '--ks-pass', 'pass:android', '--key-pass', 'pass:android', str(signed)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    try:
+        p = subprocess.run([str(signer), 'sign', '--ks', str(key), '--ks-key-alias', 'androiddebugkey', '--ks-pass', 'pass:android', '--key-pass', 'pass:android', str(signed)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except FileNotFoundError as e:
+        raise RuntimeError(f'Không thể chạy công cụ ký APK: {signer}') from e
     if p.returncode:
         raise RuntimeError(p.stderr.decode(errors='replace'))
     return signed
@@ -1209,6 +1239,7 @@ class App(tk.Tk):
         def work():
             serial=device()
             if serial!=self.serial:raise ValueError('Điện thoại đã thay đổi; hãy kết nối lại.')
+            signing_tools()
             adb(serial,'shell','am','force-stop',PACKAGE)
             profile_bytes=read_private(serial,PROFILE); current_bytes=read_private(serial,'files/players.dat')
             if json.loads(profile_bytes)!=self.profile or current_bytes!=zlib.compress(self.raw,9) and zlib.decompress(current_bytes)!=self.raw:
@@ -1252,14 +1283,10 @@ class App(tk.Tk):
                 else:raise ValueError('Tên bình luận đã chọn không hợp lệ.')
             new_native=commentary.patch_library(native,aliases) if aliases!=self.commentary_aliases else None
             new_profile,new_catalog,new_players=prepare_batch(json.loads(profile_bytes),catalog,self.raw,self.offsets,edits)
-            def available(path):
-                result=subprocess.run(['adb','-s',serial,'shell','run-as',PACKAGE,'test','-e',path],stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-                if result.returncode not in (0,1) or result.stderr.strip():raise RuntimeError('Không kiểm tra được tệp ảnh trên điện thoại.')
-                return result.returncode==1
             config_assets=team_assets
             photo_paths={}
             if images:
-                new_config,photo_paths=photo_override_plan(config,images,available)
+                new_config,photo_paths=photo_override_plan(config,images,lambda path:private_path_available(serial,path))
                 config_assets[CONFIG]=json.dumps(new_config,ensure_ascii=False,separators=(',',':')).encode()
             backup=ROOT/'backups'/datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f');backup.mkdir(parents=True)
             (backup/'profile.json').write_bytes(profile_bytes);(backup/'players.dat').write_bytes(current_bytes)
