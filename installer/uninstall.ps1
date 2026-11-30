@@ -1,44 +1,28 @@
 param([switch]$Yes)
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
-$manifest = Join-Path $root 'installed-files.txt'
+$root = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
+$marker = Join-Path $root '.dls25-editor-install'
+$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DLS25Editor'
 try {
+    if ((Split-Path -Leaf $root) -cne 'DLS25Editor' -or
+        -not (Test-Path -LiteralPath $marker -PathType Leaf) -or
+        (Get-Content -LiteralPath $marker -Raw) -cne 'DLS25Editor-install-v1' -or
+        ((Get-Item -LiteralPath $root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Khong xac dinh duoc thu muc cai dat hop le.'
+    }
     if (-not $Yes) {
-        Write-Host 'Dong DLS Editor truoc khi go. Ban sao luu va du lieu cua ban se duoc giu lai.'
-        if ((Read-Host 'Go DLS Editor? Nhap YES de tiep tuc') -cne 'YES') { return }
+        Write-Host "Dong DLS Editor truoc khi go. TOAN BO tep trong $root, bao gom ban sao luu va du lieu, se bi xoa vinh vien."
+        if ((Read-Host 'Nhap YES de xoa toan bo va go cai dat') -cne 'YES') { return }
     }
-    $paths = @(Get-Content -LiteralPath $manifest | Where-Object { $_ })
-    $dirs = @{}
-    $protected = @('Go_cai_dat.bat', 'uninstall.ps1', 'installed-files.txt')
-    foreach ($relative in $paths) {
-        $parts = $relative -split '[/\\]'
-        if ([IO.Path]::IsPathRooted($relative) -or ($parts | Where-Object { $_ -eq '..' -or $_ -eq '.' -or $_ -eq '' }) -or $parts[0] -in @('backups', 'data')) {
-            throw "Duong dan khong hop le trong danh sach: $relative"
-        }
-        $path = $root
-        foreach ($part in $parts) {
-            $path = Join-Path $path $part
-            if (Test-Path -LiteralPath $path) {
-                $item = Get-Item -LiteralPath $path -Force
-                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Khong the xu ly lien ket: $path" }
-            }
+    Set-Location -LiteralPath ([IO.Path]::GetTempPath())
+    Remove-Item -LiteralPath $root -Recurse -Force
+    if (Test-Path -LiteralPath $registry) {
+        $installed = (Get-ItemProperty -LiteralPath $registry).InstallLocation
+        if ($installed -and [IO.Path]::GetFullPath($installed).TrimEnd('\') -ieq $root) {
+            Remove-Item -LiteralPath $registry -Force
         }
     }
-    foreach ($relative in $paths) {
-        if ($relative -in $protected) { continue }
-        $path = Join-Path $root $relative
-        if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
-        $parent = Split-Path -Parent $path
-        while ($parent -ne $root -and $parent.Length -gt $root.Length) {
-            $dirs[$parent] = $true
-            $parent = Split-Path -Parent $parent
-        }
-    }
-    foreach ($dir in ($dirs.Keys | Sort-Object Length -Descending)) {
-        if ((Test-Path -LiteralPath $dir -PathType Container) -and @(Get-ChildItem -LiteralPath $dir -Force).Count -eq 0) { Remove-Item -LiteralPath $dir }
-    }
-    foreach ($name in $protected) { Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue }
-    Write-Host 'Da go DLS Editor. Cac tep va ban sao luu cua ban van duoc giu lai trong thu muc cai dat.'
+    Write-Host 'Da go DLS Editor va xoa toan bo thu muc cai dat.'
 } catch {
     Write-Host "Go cai dat chua hoan tat: $_"
     if (-not $Yes) { Read-Host 'Nhan Enter de dong' | Out-Null }
