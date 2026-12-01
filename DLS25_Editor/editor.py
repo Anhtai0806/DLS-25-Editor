@@ -57,6 +57,24 @@ def adb_executable():
     return str(bundled) if bundled.exists() else 'adb'
 
 
+def parse_integer(value, field):
+    text = str(value).strip()
+    if not text:
+        raise ValueError(f'{field}: đang để trống. Hãy nhập số nguyên hoặc chọn một giá trị trong danh sách.')
+    try:
+        return int(text)
+    except ValueError:
+        raise ValueError(f'{field}: giá trị {text!r} không hợp lệ. Hãy nhập số nguyên (ví dụ: 0, 100), không dùng chữ hoặc số thập phân.') from None
+
+
+def error_message(error):
+    detail = str(error).strip()
+    if isinstance(error, ValueError) and 'invalid literal for int() with base 10:' in detail:
+        return ('Có giá trị cần là số nguyên nhưng đang để trống hoặc chứa ký tự không hợp lệ. '
+                'Hãy kiểm tra các ô nhập số và ô chọn trước khi thử lại.\n\nChi tiết kỹ thuật: ' + detail)
+    return detail or f'Thao tác thất bại ({type(error).__name__}).'
+
+
 def command(args, data=None):
     if args[0] == 'adb':
         args = [adb_executable(), *args[1:]]
@@ -65,7 +83,9 @@ def command(args, data=None):
     except FileNotFoundError as e:
         raise RuntimeError(f'Không tìm thấy chương trình cần chạy: {args[0]}') from e
     if p.returncode:
-        raise RuntimeError((p.stderr or p.stdout).decode('utf-8', errors='replace').strip())
+        detail = '\n'.join(part.decode('utf-8', errors='replace').strip() for part in (p.stderr, p.stdout) if part.strip())
+        raise RuntimeError(f'Không chạy được {Path(args[0]).name} (mã lỗi {p.returncode}).\n'
+                           f'Chi tiết kỹ thuật: {detail or "Chương trình không trả về thông tin lỗi."}')
     return p.stdout
 
 
@@ -92,7 +112,12 @@ def private_path_available(serial, path):
     except FileNotFoundError as e:
         raise RuntimeError(f'Không tìm thấy chương trình ADB: {executable}') from e
     if result.returncode not in (0, 1) or result.stderr.strip():
-        raise RuntimeError('Không kiểm tra được tệp ảnh trên điện thoại.')
+        detail = '\n'.join(part.decode('utf-8', errors='replace').strip() for part in (result.stderr, result.stdout) if part.strip())
+        raise RuntimeError(
+            f'Không kiểm tra được tệp ảnh trên điện thoại.\nTệp: {path}\nỨng dụng game: {PACKAGE}\n'
+            'Hãy kiểm tra kết nối USB, quyền gỡ lỗi USB và dùng đúng bản game debug tương thích, rồi kết nối lại trong Editor. '
+            'Nếu vẫn lỗi, hãy gửi toàn bộ thông báo này để kiểm tra lệnh trên điện thoại.\n\n'
+            f'Chi tiết kỹ thuật (ADB, mã lỗi {result.returncode}):\n{detail or "ADB không trả về thông tin lỗi."}')
     return result.returncode == 1
 
 
@@ -265,21 +290,21 @@ def apply_player(result, cat, table, offsets, pid, values):
     nickname = values['nickname'].strip()
     if nickname != read_name(table, off + 80, 32):
         set_name(table, off + 80, 32, nickname, allow_empty=True)
-    country = int(values['country'].split(' - ', 1)[0]); height = int(values['height'])
+    country = parse_integer(values['country'].split(' - ', 1)[0], 'Quốc gia'); height = parse_integer(values['height'], 'Chiều cao (cm)')
     if not 0 <= country <= 255 or not 120 <= height <= 230:
         raise ValueError('Mã quốc gia phải từ 0–255 và chiều cao từ 120–230 cm.')
     struct.pack_into('<H', table, off + 116, country)
     struct.pack_into('<H', table, off + 142, height)
-    foot = int(values['foot'].split(' - ', 1)[0])
+    foot = parse_integer(values['foot'].split(' - ', 1)[0], 'Chân thuận')
     if foot not in FEET:
         raise ValueError('Chân thuận không hợp lệ.')
     table[off + 151] = foot
     item['foot'] = foot
-    socks = int(values['socks'].split(' - ', 1)[0])
+    socks = parse_integer(values['socks'].split(' - ', 1)[0], 'Kiểu tất')
     if socks not in SOCKS:
         raise ValueError('Kiểu tất không hợp lệ.')
     table[off + 173] = (table[off + 173] & 0xfc) | socks
-    body = int(values['body'].split(' - ', 1)[0])
+    body = parse_integer(values['body'].split(' - ', 1)[0], 'Thân hình')
     if body not in BODY_TYPES:
         raise ValueError('Kiểu thân hình không hợp lệ.')
     flags = struct.unpack_from('<I', table, off + 176)[0]
@@ -288,34 +313,34 @@ def apply_player(result, cat, table, offsets, pid, values):
     if values['avatar']:
         table[off + 176] |= 0x40
     if 'card_type' in values:
-        card_type = int(values['card_type'].split(' - ', 1)[0])
+        card_type = parse_integer(values['card_type'].split(' - ', 1)[0], 'Kiểu thẻ')
         year_text = values['card_year'].strip()
-        year = int(year_text) if year_text else 0
+        year = parse_integer(year_text, 'Năm thẻ Special') if year_text else 0
         set_card_type(item, table, off, card_type, year)
-    face = int(values['face'].split(' - ', 1)[0])
+    face = parse_integer(values['face'].split(' - ', 1)[0], 'Khuôn mặt')
     old_face = struct.unpack_from('<H', table, off + 122)[0]
     if face != old_face:
         if not 0 <= face <= 12:
             raise ValueError('Mã khuôn mặt cần từ 0 đến 12.')
         struct.pack_into('<H', table, off + 122, face)
-    hair = int(values['hair'].split(' - ', 1)[0])
+    hair = parse_integer(values['hair'].split(' - ', 1)[0], 'Kiểu tóc')
     old_hair = struct.unpack_from('<H', table, off + 118)[0]
     if hair != old_hair:
         if not 0 <= hair <= 31:
             raise ValueError('Mã kiểu tóc cần từ 0 đến 31.')
         struct.pack_into('<H', table, off + 118, hair)
-    hair_color = int(values['hair_color'].split(' - ', 1)[0])
+    hair_color = parse_integer(values['hair_color'].split(' - ', 1)[0], 'Màu tóc')
     old_color = struct.unpack_from('<H', table, off + 120)[0]
     if hair_color != old_color:
         if not 0 <= hair_color < len(HAIR_COLORS):
             raise ValueError('Mã màu tóc không hợp lệ.')
         struct.pack_into('<H', table, off + 120, hair_color)
-    beard = int(values['beard'].split(' - ', 1)[0])
+    beard = parse_integer(values['beard'].split(' - ', 1)[0], 'Kiểu râu')
     if beard != table[off + 125]:
         if not 0 <= beard < len(BEARD_STYLES):
             raise ValueError('Mã kiểu râu không hợp lệ.')
         table[off + 125] = beard
-    position = int(values['position'].split(' - ', 1)[0])
+    position = parse_integer(values['position'].split(' - ', 1)[0], 'Vị trí')
     if position not in POSITIONS and position != table[off + 146]:
         raise ValueError('Vị trí cầu thủ không hợp lệ.')
     position_group = POSITIONS[position][1] if position in POSITIONS else item['position_group']
@@ -325,9 +350,9 @@ def apply_player(result, cat, table, offsets, pid, values):
     item['position'] = position
     item['position_group'] = position_group
     item['profile']['PGP'] = player['PGP'] = position_group
-    base = [int(x) for x in values['base']]
-    current = [int(x) for x in values['current']]
-    boost = [int(x) for x in values['boost']]
+    base = [parse_integer(x, f'Chỉ số gốc - {STATS[i]}') for i, x in enumerate(values['base'])]
+    current = [parse_integer(x, f'Chỉ số hiện tại - {STATS[i]}') for i, x in enumerate(values['current'])]
+    boost = [parse_integer(x, f'FSt - {STATS[i]}') for i, x in enumerate(values['boost'])]
     if not all(0 <= x <= 1000 for x in base + current) or not all(-1000 <= x <= 1000 for x in boost):
         raise ValueError('Chỉ số gốc/hiện tại cần từ 0–1000; FSt từ -1000 đến 1000.')
     base_changed = base_changed or base != item['profile']['PSt']
@@ -351,7 +376,11 @@ def apply_player(result, cat, table, offsets, pid, values):
 def prepare_batch(profile, catalog, raw, offsets, edits):
     result, cat, table = copy.deepcopy(profile), copy.deepcopy(catalog), bytearray(raw)
     for pid, values in edits.items():
-        apply_player(result, cat, table, offsets, pid, values)
+        try:
+            apply_player(result, cat, table, offsets, pid, values)
+        except ValueError as e:
+            name = catalog['players'].get(str(pid), {}).get('name', 'Không rõ tên')
+            raise ValueError(f'Cầu thủ {name} (ID {pid}):\n{error_message(e)}') from e
     return result, cat, zlib.compress(table, 9)
 
 
@@ -663,7 +692,7 @@ class App(tk.Tk):
         self.connect.config(state='disabled'); self.save.config(state='disabled'); self.status.set(message)
         def worker():
             try: result=fn(); self.after(0,lambda:self.done(result,None))
-            except Exception as e: self.after(0,lambda err=str(e):self.done(None,err))
+            except Exception as e: self.after(0,lambda err=error_message(e):self.done(None,err))
         threading.Thread(target=worker,daemon=True).start()
 
     def done(self,result,error):
@@ -857,7 +886,7 @@ class App(tk.Tk):
             teams=self.draft_team_blob or self.native_team_blob
             links=team_data.swap_lineup(teams,self.draft_links_blob or self.native_links_blob,tid,self.lineup_slot_pid,self.replacement_ids[index])
         except ValueError as e:
-            messagebox.showerror('Không thể đổi đội hình',str(e));return
+            messagebox.showerror('Không thể đổi đội hình',error_message(e));return
         self.stage_team_tables(tid,teams,links)
 
     def show_team_lineup(self):
@@ -915,7 +944,7 @@ class App(tk.Tk):
             teams=self.draft_team_blob or self.native_team_blob
             new_links=team_data.swap_lineup(teams,self.draft_links_blob or self.native_links_blob,tid,*(self.team_player_ids[i] for i in selected))
         except ValueError as e:
-            messagebox.showerror('Không thể đổi đội hình',str(e));return
+            messagebox.showerror('Không thể đổi đội hình',error_message(e));return
         self.stage_team_tables(tid,teams,new_links)
 
     def change_team_formation(self):
@@ -923,10 +952,10 @@ class App(tk.Tk):
             messagebox.showinfo('Chọn đội','Hãy chọn một đội trong danh sách.');return
         tid=self.team_ids[self.team_list.curselection()[0]]
         try:
-            formation=int(self.team_formation.get().split(' - ',1)[0])
+            formation=parse_integer(self.team_formation.get().split(' - ',1)[0], 'Sơ đồ đội hình')
             new_teams,new_links=team_data.change_formation(self.draft_team_blob or self.native_team_blob,self.draft_links_blob or self.native_links_blob,tid,formation)
         except ValueError as e:
-            messagebox.showerror('Không thể đổi sơ đồ',str(e));return
+            messagebox.showerror('Không thể đổi sơ đồ',error_message(e));return
         self.stage_team_tables(tid,new_teams,new_links)
 
     def fill_list(self):
@@ -1090,7 +1119,7 @@ class App(tk.Tk):
         if path:
             try: prepare_avatar(path)
             except Exception as e:
-                messagebox.showerror('Ảnh không hợp lệ', str(e)); return
+                messagebox.showerror('Ảnh không hợp lệ', error_message(e)); return
             self.vars['avatar'].set(path)
 
     def card_type_changed(self, event=None):
@@ -1236,7 +1265,7 @@ class App(tk.Tk):
             prepare_batch(self.profile,self.catalog,self.raw,self.offsets,edits)
             paths={pid:values['avatar'] for pid,values in edits.items() if values['avatar']}
             images={pid:prepare_avatar(path) for pid,path in paths.items()}
-        except Exception as e: messagebox.showerror('Dữ liệu không hợp lệ',str(e));return
+        except Exception as e: messagebox.showerror('Dữ liệu không hợp lệ',error_message(e));return
         def work():
             serial=device()
             if serial!=self.serial:raise ValueError('Điện thoại đã thay đổi; hãy kết nối lại.')
