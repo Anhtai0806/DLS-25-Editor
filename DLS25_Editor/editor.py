@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import shlex
 from pathlib import Path
 import shutil
 import struct
@@ -107,11 +108,15 @@ def read_private(serial, name):
 
 def private_path_available(serial, path):
     executable = adb_executable()
+    # Android may provide test only as a shell builtin, not a run-as executable.
+    quoted_path = shlex.quote(path)
+    probe = f'test -e {quoted_path} || test -L {quoted_path}'
+    remote = f'run-as {shlex.quote(PACKAGE)} sh -c {shlex.quote(probe)}'
     try:
-        result = subprocess.run([executable, '-s', serial, 'shell', 'run-as', PACKAGE, 'test', '-e', path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        result = subprocess.run([executable, '-s', serial, 'shell', remote], stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     except FileNotFoundError as e:
         raise RuntimeError(f'Không tìm thấy chương trình ADB: {executable}') from e
-    if result.returncode not in (0, 1) or result.stderr.strip():
+    if result.returncode not in (0, 1) or result.stderr.strip() or result.stdout.strip():
         detail = '\n'.join(part.decode('utf-8', errors='replace').strip() for part in (result.stderr, result.stdout) if part.strip())
         raise RuntimeError(
             f'Không kiểm tra được tệp ảnh trên điện thoại.\nTệp: {path}\nỨng dụng game: {PACKAGE}\n'

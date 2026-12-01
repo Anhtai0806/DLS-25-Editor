@@ -81,7 +81,8 @@ class ErrorMessagesTest(unittest.TestCase):
         cases = ((1, b'', b'error: device offline'),
                  (1, b'', b'run-as: package not debuggable'),
                  (127, b'run-as: exec failed for test', b''),
-                 (2, b'', b''), (0, b'', b'permission denied'))
+                 (2, b'', b''), (0, b'', b'permission denied'),
+                 (1, b'run-as: permission denied', b''))
         for code, stdout, stderr in cases:
             with self.subTest(code=code, stdout=stdout, stderr=stderr):
                 result = subprocess.CompletedProcess([], code, stdout, stderr)

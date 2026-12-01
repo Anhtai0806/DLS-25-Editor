@@ -1,4 +1,5 @@
 import pathlib
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,33 @@ class PortableAdbTest(unittest.TestCase):
                 run.return_value = subprocess.CompletedProcess([], 1, b'', b'error')
                 with self.assertRaises(RuntimeError):
                     editor.private_path_available('serial', 'files/1_1.webp')
+
+    def test_photo_probe_runs_test_inside_shell_and_quotes_path(self):
+        for path in ('files/101_1.webp', "files/a b'$(touch unexpected).webp"):
+            with self.subTest(path=path):
+                def android_run(args, **kwargs):
+                    self.assertEqual(args[1:4], ['-s', 'serial', 'shell'])
+                    remote = shlex.split(args[4])
+                    self.assertEqual(remote[:4], ['run-as', editor.PACKAGE, 'sh', '-c'])
+                    self.assertEqual(shlex.split(remote[4]),
+                                     ['test', '-e', path, '||', 'test', '-L', path])
+                    return subprocess.CompletedProcess(args, 1, b'', b'')
+
+                with mock.patch.object(editor.subprocess, 'run', side_effect=android_run):
+                    self.assertTrue(editor.private_path_available('serial', path))
+
+    def test_photo_plan_skips_existing_path_without_overwriting(self):
+        config = {'Common': {'PlayerPhotos': {'Enabled': True}}}
+        results = [subprocess.CompletedProcess([], code, b'', b'') for code in (0, 1)]
+        with mock.patch.object(editor.subprocess, 'run', side_effect=results) as run:
+            updated, paths = editor.photo_override_plan(
+                config, [101], lambda path: editor.private_path_available('serial', path))
+        self.assertEqual(paths, {101: 'files/101_2.webp'})
+        self.assertIn('files/101_1.webp', run.call_args_list[0].args[0][-1])
+        self.assertIn('files/101_2.webp', run.call_args_list[1].args[0][-1])
+        self.assertEqual(updated['Common']['PlayerPhotos']['PhotoOverrides'],
+                         [{'ID': 101, 'Version': 2}])
+        self.assertNotIn('PhotoOverrides', config['Common']['PlayerPhotos'])
 
     def test_missing_key_reports_its_path(self):
         with tempfile.TemporaryDirectory() as tmp:
