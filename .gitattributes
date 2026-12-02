@@ -1,1 +1,2 @@
 DLS25-Setup.exe filter=lfs diff=lfs merge=lfs -text
+releases/DLS25_game_va_doi_hinh.apk filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "file": "DLS25-Setup.exe",
+      "bytes": 118994029,
+      "sha256": "cdd2931bed30a1c3cbcd0e5e36ffd403f47b56b906db9ab97d216e7f913fb58f",
+      "download_url": "https://github.com/Anhtai0806/DLS-25-Editor/raw/refs/heads/main/DLS25-Setup.exe"
+    },
+    {
+      "file": "releases/DLS25_game_va_doi_hinh.apk",
+      "bytes": 858224104,
+      "sha256": "9d4b83db68f79785b79acc66ce2a74ed0fd8369b294cc33b807af7d9f64f13fc",
+      "download_url": "https://github.com/Anhtai0806/DLS-25-Editor/raw/refs/heads/main/releases/DLS25_game_va_doi_hinh.apk"
+    }
+  ]
+}

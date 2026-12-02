@@ -5,5 +5,6 @@ DLS25_Editor/backups/
 *.iobj
 *.ipdb
 releases/*.apk
+!releases/DLS25_game_va_doi_hinh.apk
 releases/*.idsig
 analysis_dls25/

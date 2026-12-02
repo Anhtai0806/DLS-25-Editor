@@ -1,0 +1,26 @@
+DLS25 - Game và đội hình đã chỉnh
+
+APK: DLS25_game_va_doi_hinh.apk
+Package: com.firsttouchgames.dr25debug
+
+CÁCH DÙNG
+1. Gửi APK sang điện thoại Android nhận và mở tệp để cài.
+2. Trên máy cài mới, game nhận hồ sơ đã xuất: 27 cầu thủ sở hữu, chỉ số đã luyện,
+   đội hình/vai trò, tiền và tiến trình Career tại thời điểm xuất.
+3. Nếu máy nhận đã có game cùng package, cài đè giữ hồ sơ cũ của máy nhận.
+   APK không tự xóa hoặc ghi đè hồ sơ đó. Không gỡ game cũ nếu chưa sao lưu.
+4. Nếu Android báo khác chữ ký, bản đang có không tương thích để cài đè.
+
+XUẤT LẠI TỪ EDITOR
+Kết nối điện thoại → áp dụng hết nháp → về menu chính trong game →
+Xuất APK → Xuất game và đội hình… → chọn tên APK mới.
+Editor chỉ đọc snapshot; không cài lại hoặc ghi dữ liệu game nguồn.
+APK chứa hồ sơ đang chơi, nên chỉ gửi khi bạn muốn chia sẻ hồ sơ đó.
+
+KIỂM TRA
+- Ký APK và zipalign: đạt.
+- Mã game, thư viện, tài nguyên, ảnh/logo đã sửa được giữ nguyên.
+- Kiểm tra hash đủ 49 gói tài nguyên và 10 ảnh tùy chỉnh: đạt.
+- Mã khởi tạo thật của APK chạy trong tiến trình Android riêng: giữ đúng
+  đội hình, 27 thẻ sở hữu, chỉ số đã luyện, tiền, Career, mùa và tạo phiên mới.
+- Chưa cài trên điện thoại thứ hai hoặc chơi hết một trận bằng bản xuất.
