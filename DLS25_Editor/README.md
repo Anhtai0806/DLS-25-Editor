@@ -72,6 +72,24 @@ The game is stopped while data is being changed and started again afterward. Eac
 - When receiving a player into your squad, the native club registration remembers their previous club, slot, shirt and roles. The game hides owned players from opponents; after **Release** they can play for that club again. An explicit transfer to another club replaces this return destination. Players with no club have no return destination; old transfers that already removed it cannot be reconstructed automatically.
 - Incoming owned cards reuse available recovery/market stats. Moving an owned player out removes their owned card; clubs use catalog stats, so trained card upgrades do not carry into the club.
 
+#### Export the full game and squad
+
+Connect the source phone, apply pending edits, and return to the game's main menu.
+Open **Xuất APK → Xuất game và đội hình…** and choose a new APK filename.
+The editor reads the current installed APK and save directly from that phone,
+temporarily stopping and reopening the game. It does not reinstall or write game data.
+
+The APK includes all bundled game resources and patches, the current player/team
+tables, owned squad, trained attributes, manager/formation/roles, currency, Career
+progress and custom player photos. A new installation starts from this saved profile;
+it creates a new local session instead of carrying the source phone's session token.
+Only applied phone data is exported; drafts must be applied first.
+
+Send that APK to the receiving Android phone and install it. Installing over an
+existing copy preserves that phone's existing save and does not import the bundled
+profile. This feature does not erase or replace an existing save. No signing key,
+ADB authorization, advertising identifiers or native save caches are copied into the APK.
+
 #### Other supported patch
 
 - The Career stamina patch can restore up to 20% of the stamina bar after a Career match for players included in the game energy list. Other game modes have not been verified.
@@ -86,6 +104,21 @@ The game is stopped while data is being changed and started again afterward. Eac
 - Experimental or only partially verified items are labeled in the UI/notes. In particular, some head, hair, beard, body and formation mappings still need in-game verification.
 
 ## Tiếng Việt
+
+### Xuất toàn bộ game và đội hình cho máy khác
+
+1. Kết nối điện thoại nguồn; áp dụng hết thay đổi nháp bằng **Sao lưu và áp dụng tất cả**.
+2. Về menu chính trong game, mở tab **Xuất APK** của Editor.
+3. Bấm **Xuất game và đội hình…**, chọn tên APK mới và chờ thông báo hoàn tất.
+4. Gửi APK sang máy Android khác, mở tệp và cài mới để nhận hồ sơ đã chỉnh.
+
+APK giữ game, tài nguyên, các bản sửa, đội hình sở hữu, chỉ số đã luyện, vai trò,
+tiền, tiến trình Career, bảng cầu thủ/CLB và ảnh tùy chỉnh đang lưu trên điện thoại.
+Game nguồn chỉ tạm đóng để đọc dữ liệu rồi mở lại; Editor không cài lại hay ghi
+dữ liệu game khi xuất. Phiên đăng nhập cục bộ được tạo mới trên máy nhận.
+
+Nếu máy nhận đã có game này, cài đè sẽ giữ hồ sơ cũ của máy nhận, không tự thay bằng
+đội hình trong APK. Chức năng xuất không xóa dữ liệu trên bất kỳ máy nào.
 
 ### Giới thiệu
 

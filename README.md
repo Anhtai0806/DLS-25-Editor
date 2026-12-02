@@ -8,6 +8,14 @@ Bấm liên kết trên để tải bộ cài trực tiếp. Không dùng **Code
 
 English | Tiếng Việt
 
+Tab **Xuất APK** tạo một APK từ game và hồ sơ hiện tại trên điện thoại đang kết nối,
+kèm đội hình sở hữu, chỉ số đã luyện, tiền, tiến trình và ảnh tùy chỉnh. Áp dụng hết
+nháp trước khi xuất. Máy nhận cài mới sẽ nhận hồ sơ này; cài đè giữ hồ sơ cũ của máy nhận.
+
+The **Xuất APK** tab exports the connected phone's full game and current squad/save
+as one shareable APK. Fresh installs receive the exported profile; updating an existing
+installation preserves its existing save. Apply pending drafts before exporting.
+
 Tab **Chuyển nhượng** hỗ trợ chuyển giữa các CLB hoặc vào/ra Đội của tôi,
 chọn người thay và lưu nhiều lượt dưới dạng nháp trước khi sao lưu, áp dụng chung.
 Đội hình và vai trò được đồng bộ; đăng ký đội tuyển được giữ nguyên.

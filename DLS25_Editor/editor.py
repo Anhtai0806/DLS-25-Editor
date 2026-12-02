@@ -506,6 +506,10 @@ class App(tk.Tk):
         self.tabs.add(squad,text='Trong đội');self.tabs.add(all_players,text='Tất cả cầu thủ');self.tabs.add(teams_tab,text='Đội bóng')
         self.tabs.add(transfers_tab,text='Chuyển nhượng')
         ttk.Label(transfers_tab,text='Chuyển cầu thủ giữa các CLB hoặc vào/ra Đội của tôi.\n\nLưu các lượt chuyển thành nháp, rồi bấm Sao lưu và áp dụng tất cả.',wraplength=265,padding=10).pack(fill='x')
+        export_tab=ttk.Frame(self.tabs,padding=12);self.tabs.add(export_tab,text='Xuất APK')
+        ttk.Label(export_tab,text='Xuất toàn bộ game và đội hình',font=('Segoe UI',12,'bold'),wraplength=320).pack(anchor='w',pady=(0,12))
+        ttk.Label(export_tab,text='Tạo một tệp APK từ game trên điện thoại đang kết nối, kèm cầu thủ sở hữu, chỉ số đã luyện, đội hình, tiền, tiến trình Career và ảnh tùy chỉnh.\n\nHãy về menu chính trong game và áp dụng hết thay đổi nháp trước khi xuất. Game sẽ tạm đóng để đọc dữ liệu, rồi mở lại.\n\nGửi APK cho máy khác và cài mới để nhận bản game cùng hồ sơ này. Cài đè lên máy đã có game sẽ giữ hồ sơ cũ của máy đó.',wraplength=320,justify='left').pack(anchor='w')
+        export_button=ttk.Button(export_tab,text='Xuất game và đội hình…',command=self.export_game);export_button.pack(anchor='w',pady=16);self.edit_widgets.append((export_button,'normal'))
         self.search = tk.StringVar(); self.search.trace_add('write', lambda *_:self.fill_list()); search_entry=ttk.Entry(squad, textvariable=self.search, width=32); search_entry.pack(fill='x', pady=5); self.edit_widgets.append((search_entry,'normal'))
         self.lst = tk.Listbox(squad, width=38, font=('Segoe UI', 10), exportselection=False); self.lst.pack(fill='both', expand=True); self.lst.bind('<<ListboxSelect>>', self.selected)
         self.edit_widgets.append((self.lst,'normal'))
@@ -886,7 +890,7 @@ class App(tk.Tk):
         else:
             if result and (result.startswith('Đã kết nối') or result.startswith('Đã áp dụng')):self.reset_drafts()
             self.status.set(result or 'Hoàn tất.')
-            if result and result.startswith('Đã áp dụng'): messagebox.showinfo('DLS25 Editor',result)
+            if result and result.startswith(('Đã áp dụng','Đã xuất APK')): messagebox.showinfo('DLS25 Editor',result)
 
     def close(self):
         if self.busy:
@@ -898,6 +902,21 @@ class App(tk.Tk):
         if (self.drafts or self.team_drafts or self.transfer_drafts) and not messagebox.askyesno('Chưa áp dụng','Kết nối lại sẽ bỏ các thay đổi chưa áp dụng. Tiếp tục?'):
             return
         self.run(self.load, 'Đang kết nối điện thoại, vui lòng chờ…')
+
+    def export_game(self):
+        if self.busy:return
+        if self.serial is None or self.profile is None:
+            messagebox.showinfo('Chưa kết nối','Hãy kết nối điện thoại trước khi xuất APK.');return
+        if self.drafts or self.team_drafts or self.transfer_drafts:
+            messagebox.showinfo('Chưa áp dụng','Hãy bấm Sao lưu và áp dụng tất cả trước khi xuất để APK có đủ các thay đổi của bạn.');return
+        destination=filedialog.asksaveasfilename(parent=self,title='Lưu APK game và đội hình',defaultextension='.apk',
+            filetypes=[('Android APK','*.apk')],initialfile=datetime.datetime.now().strftime('DLS25_game_va_doi_hinh_%Y%m%d_%H%M%S.apk'),confirmoverwrite=False)
+        if not destination:return
+        def work():
+            import export_apk
+            output=export_apk.export_from_phone(self.serial,Path(destination))
+            return f'Đã xuất APK game và đội hình:\n{output}\n\nGửi tệp này cho máy khác và cài mới để nhận hồ sơ đã chỉnh. Cài đè không thay hồ sơ đang có trên máy nhận.'
+        self.run(work,'Đang xuất APK game và đội hình, vui lòng chờ…')
 
     def load(self):
         serial=device(); apk=ensure_apk(serial)
