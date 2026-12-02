@@ -1,47 +1,10 @@
 # DLS25 Editor
 
-## Tải đầy đủ / Downloads
+[**⬇ Tải DLS25 Editor cho Windows (Setup.exe)**](https://github.com/Anhtai0806/DLS-25-Editor/raw/refs/heads/main/DLS25-Setup.exe)
 
-| Tệp | Dùng cho | Kích thước |
-| --- | --- | --- |
-| [**⬇ DLS25 Editor — bộ cài Windows**](https://github.com/Anhtai0806/DLS-25-Editor/raw/refs/heads/main/DLS25-Setup.exe) | Windows 64-bit, đã kèm Python, ADB, Java và công cụ ký APK | 119 MB |
-| [**⬇ DLS25 — APK toàn bộ game và đội hình**](https://github.com/Anhtai0806/DLS-25-Editor/raw/refs/heads/main/releases/DLS25_game_va_doi_hinh.apk) | Android, game cùng hồ sơ/đội hình đã chỉnh | 858 MB |
-| [Hướng dẫn cài game](releases/HUONG_DAN_CAI_GAME.txt) | Cách cài trên điện thoại khác và lưu ý về hồ sơ cũ | Văn bản |
-| [Mã SHA-256 kiểm tra tệp tải](releases/download-manifest.json) | Đối chiếu kích thước và mã băm của bộ cài/APK | JSON |
+Bấm liên kết trên để tải bộ cài trực tiếp. Không dùng **Code → Download ZIP** để tải setup: tệp trong ZIP có thể chỉ là tham chiếu Git LFS và không chạy được. Cần Windows 64-bit.
 
-**Muốn có đủ game và Editor, hãy tải cả hai tệp đầu.** Bộ cài Windows không chứa
-APK game; APK Android không chứa giao diện Editor Windows. Bấm từng liên kết tải
-trực tiếp trong bảng, không dùng **Code → Download ZIP** để lấy bộ cài/APK:
-tệp lớn trong ZIP có thể chỉ là con trỏ Git LFS.
-
-**Download both the Windows installer and Android APK for the complete package.**
-Use the direct links above. GitHub's source ZIP may contain Git LFS pointers instead
-of the actual installer/APK. The installer includes its Windows dependencies; the
-game is provided as a separate APK.
-
-### Cài nhanh
-
-1. **Trên Android:** tải và mở APK ở trên. Máy cài mới nhận hồ sơ đã xuất với
-   27 cầu thủ sở hữu, chỉ số đã luyện, đội hình/vai trò, tiền, tiến trình Career
-   và 10 ảnh tùy chỉnh. Bản game có bản sửa Allstar XI và đồng bộ đội hình.
-2. **Trên Windows:** tải, chạy `DLS25-Setup.exe`, rồi mở `Chay_ung_dung.bat`
-   trong thư mục Editor đã cài.
-3. **Để chỉnh game:** mở game ít nhất một lần, bật gỡ lỗi USB, kết nối một điện
-   thoại, cấp quyền ADB rồi bấm **Kết nối điện thoại** trong Editor.
-4. **Để xuất bản của bạn:** áp dụng hết nháp, về menu chính của game rồi chọn
-   **Xuất APK → Xuất game và đội hình…**. Gửi APK kết quả cho máy nhận cài mới.
-
-**Máy đã có game:** cài đè giữ hồ sơ cũ của máy nhận, không thay bằng hồ sơ trong
-APK. Sao lưu trước khi tự gỡ game hoặc xóa dữ liệu. Android có thể từ chối cài đè
-nếu game cũ cùng package nhưng khác chữ ký. Không cần gỡ game trên máy cài mới.
-
-**Existing Android installations:** updating preserves the receiving phone's save.
-Only a fresh installation uses the profile bundled in this APK. Back up an existing
-save before uninstalling or clearing app data. Different signing keys prevent updates.
-
-APK đã được kiểm tra chữ ký, zipalign, đủ 49 gói tài nguyên và khởi tạo hồ sơ bằng
-mã game thật trong tiến trình Android riêng. Chưa thử cài trên điện thoại thứ hai
-hoặc chơi hết một trận bằng APK xuất. [Chi tiết sử dụng Editor](DLS25_Editor/README.md).
+[**⬇ Download the Windows installer**](https://github.com/Anhtai0806/DLS-25-Editor/raw/refs/heads/main/DLS25-Setup.exe). Do not use **Code → Download ZIP** for the installer: it may contain only a Git LFS pointer. Requires 64-bit Windows.
 
 English | Tiếng Việt
 
@@ -66,8 +29,7 @@ does not change dropdown selections. Bundled logo encoding dependencies are incl
 
 Cập nhật quản lý đội: sửa tên, chọn logo từ tệp hoặc URL, lưu nháp sơ đồ/đội hình
 của nhiều đội rồi bấm **Sao lưu và áp dụng tất cả** một lần. Chỉ hiện sơ đồ có
-mẫu vị trí hợp lệ; cuộn chuột không tự đổi lựa chọn. Chỉ APK phát hành được nêu trong
-bảng tải được đưa lên Git LFS; thư mục sao lưu và dữ liệu làm việc của Editor được bỏ qua.
+mẫu vị trí hợp lệ; cuộn chuột không tự đổi lựa chọn. APK và bản sao lưu không đưa lên Git.
 
 ## English
 
