@@ -11,6 +11,7 @@ English | Tiếng Việt
 Tab **Chuyển nhượng** hỗ trợ chuyển giữa các CLB hoặc vào/ra Đội của tôi,
 chọn người thay và lưu nhiều lượt dưới dạng nháp trước khi sao lưu, áp dụng chung.
 Đội hình và vai trò được đồng bộ; đăng ký đội tuyển được giữ nguyên.
+Khi nhận vào Đội của tôi, đăng ký CLB cũ được giữ để tự trở về sau Release trong game.
 Chuyển thẻ sở hữu ra CLB không giữ nâng cấp đã luyện trong chỉ số CLB.
 
 Latest team editing: rename teams, import logos from files or HTTP/HTTPS URLs,

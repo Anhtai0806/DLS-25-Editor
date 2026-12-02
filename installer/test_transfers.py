@@ -96,7 +96,9 @@ class TransferTest(unittest.TestCase):
         self.assertNotIn('matchday_pending_signing',result);self.assertNotIn('matchday_repair_pending',result)
         self.assertEqual(prf['TrMP']['TrMPI'],[{'PID':106}]);self.assertEqual(prf['PrEM']['ScPl'],[])
         self.assertEqual(prf['RcPls']['RcPl'],[]);self.assertEqual(prf['PrEM']['SRT'],0)
-        self.assertEqual(cat['players']['105']['native_teams'],[90])
+        self.assertEqual(cat['players']['105']['native_teams'],[90,10])
+        self.assertEqual(zlib.decompress(t),zlib.decompress(data[2]))
+        self.assertEqual(zlib.decompress(l),zlib.decompress(data[3]))
         self.assertIn(105,[r['pid'] for r in team_data.read_tables(t,l)[90]['players']])
 
     def test_transfer_out_replaces_starter_and_does_not_pay_or_create_release_rewards(self):
@@ -141,6 +143,27 @@ class TransferTest(unittest.TestCase):
         rows=team_data.read_tables(t,l)[10]['players']
         self.assertEqual(len(rows),16);self.assertEqual(sum(r['pid']==5 for r in rows),1)
         self.assertNotIn(5,result['Prf']['DrT']['Man']['LU'])
+
+    def test_receive_and_return_preserves_original_slot_shirt_and_roles(self):
+        data=fixture()
+        p,c,t,l,affected=move(data,pid=105,source=10,destination=-1)
+        self.assertEqual(affected,[])
+        result,cat,t,l,affected=move((p,c,t,l,data[4],data[5]),pid=105,source=-1,destination=10)
+        self.assertEqual(affected,[])
+        self.assertEqual(zlib.decompress(t),zlib.decompress(data[2]))
+        self.assertEqual(zlib.decompress(l),zlib.decompress(data[3]))
+        self.assertEqual(cat['players']['105']['native_teams'],[10,90])
+        self.assertNotIn(105,result['Prf']['DrT']['Man']['LU'])
+
+    def test_return_club_follows_latest_explicit_transfer(self):
+        data=fixture()
+        p,c,t,l,_=move(data,pid=105,source=10,destination=20,target_starter=205)
+        p,c,t,l,affected=move((p,c,t,l,data[4],data[5]),pid=105,source=20,destination=-1)
+        self.assertEqual(affected,[])
+        self.assertEqual(c['players']['105']['native_teams'],[20,90])
+        tables=team_data.read_tables(t,l)
+        self.assertNotIn(105,[r['pid'] for r in tables[10]['players']])
+        self.assertEqual(tables[20]['players'][5]['pid'],105)
 
 
 class TransferUiTest(unittest.TestCase):
@@ -192,6 +215,14 @@ class TransferUiTest(unittest.TestCase):
         self.assertNotIn(105,app.profile['Prf']['DrT']['Man']['LU'])
         self.assertIn(105,[r['pid'] for r in app.native_teams[20]['players']])
 
+    def test_receive_explains_return_club_and_no_club_case(self):
+        app=self.app;self.select(source=None)
+        self.assertIn('trở về khi Release',app.transfer_details.get())
+        self.assertEqual(app.transfer_replacement_ids,[None])
+        app.native_teams[10]['players']=[row for row in app.native_teams[10]['players'] if row['pid']!=105]
+        app.refresh_transfer_choices()
+        self.assertIn('chưa có CLB',app.transfer_details.get())
+
     def test_failed_stage_preserves_loaded_state_and_pending_transfers(self):
         app=self.app;self.select()
         app.config['Common']['Stadium']['AccomodationBoosts']['MaxSquadSize'][1]=16
@@ -225,6 +256,7 @@ class TransferUiTest(unittest.TestCase):
                  mock.patch.object(editor,'read_private',side_effect=lambda serial,path:files[path]), \
                  mock.patch.object(editor,'write_private',side_effect=write),mock.patch.object(editor,'adb') as adb, \
                  mock.patch.object(editor.roster_sync_patch,'patch_dex',return_value=b'patched'), \
+                 mock.patch.object(editor.owned_players_patch,'patch_library',return_value=b'owned-filter') as owned_filter, \
                  mock.patch.object(editor,'rebuild',return_value=signed) as rebuild:
                 stale=copy.deepcopy(base_profile);stale['Prf']['Cur']['Cr']+=1
                 files[editor.PROFILE]=json.dumps(stale).encode()
@@ -237,6 +269,8 @@ class TransferUiTest(unittest.TestCase):
                 self.assertEqual(assets[editor.TEAM_LINKS],app.draft_links_blob)
                 self.assertEqual(assets[editor.NATIVE_TEAMS],app.draft_team_blob)
                 self.assertIn('classes5.dex',assets)
+                owned_filter.assert_called_once_with(b'library')
+                self.assertEqual(rebuild.call_args.kwargs['native_library'],b'owned-filter')
                 self.assertEqual(sum(call.args[1:3]==('install','-r') for call in adb.call_args_list),2)
                 backup=next((root/'backups').iterdir())
                 self.assertEqual((backup/'profile.json').read_bytes(),original_files[editor.PROFILE])

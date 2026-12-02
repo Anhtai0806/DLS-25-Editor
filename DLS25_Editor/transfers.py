@@ -135,10 +135,15 @@ def move(profile, catalog, teams_blob, links_blob, team_catalog, capacity, *,
                 card['PPt'] = [pool for pool in card.get('PPt', []) if pool != 1]
         cards[:] = [card for card in cards if card.get('PPt')]
 
-    # Remove former club memberships, while leaving national-team registrations alone.
+    # Native registrations remember the former club while the owned-player filter hides its card.
     for tid in sorted(clubs & set(tables)):
         if tid != destination and any(row['pid'] == pid for row in tables[tid]['players']):
-            remove_native(tid, source_replacement if tid == source else None)
+            if destination == MY_TEAM:
+                rows = tables[tid]['players']
+                if pid in [row['pid'] for row in rows[:11]]:
+                    replacement(rows, pid, group)
+            else:
+                remove_native(tid, source_replacement if tid == source else None)
 
     if destination == MY_TEAM:
         if type(capacity) is not int or not 16 <= capacity <= 64 or len(manager['LU']) >= capacity:
@@ -191,8 +196,8 @@ def move(profile, catalog, teams_blob, links_blob, team_catalog, capacity, *,
                 rows.append(incoming)
             changed.add(destination)
 
-    item['native_teams'] = [tid for tid in item.get('native_teams', []) if tid not in clubs]
     if destination != MY_TEAM:
+        item['native_teams'] = [tid for tid in item.get('native_teams', []) if tid not in clubs]
         item['native_teams'].insert(0, destination)
     for section, field in (('TrMP', 'TrMPI'), ('PrEM', 'ScPl'), ('RcPls', 'RcPl')):
         if field in data.get(section, {}):

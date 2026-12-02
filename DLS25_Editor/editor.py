@@ -27,6 +27,7 @@ import team_logo
 import roster_sync
 import roster_sync_patch
 import transfers
+import owned_players_patch
 from countries import COUNTRIES
 
 ROOT = Path(__file__).resolve().parent
@@ -801,7 +802,7 @@ class App(tk.Tk):
             return card['PGP'] if card else self.catalog['players'][str(player)]['position_group']
         source_rows=[{'pid':p,'flags':int(i<11)} for i,p in enumerate(owned)] if source==transfers.MY_TEAM else self.native_teams.get(source,{}).get('players',[])
         candidates=[]
-        if pid in [p['pid'] for p in source_rows[:11]]:
+        if destination!=transfers.MY_TEAM and pid in [p['pid'] for p in source_rows[:11]]:
             candidates=[p['pid'] for p in source_rows[11:] if p['flags']==0 and (group(p['pid'])==0)==(group(pid)==0)]
         self.transfer_replacement_ids=[None,*candidates]
         self.transfer_replacement['values']=['Tự chọn dự bị phù hợp',*[f'{self.team_player_name(p)} · {p}' for p in candidates]];self.transfer_replacement.current(0)
@@ -819,6 +820,10 @@ class App(tk.Tk):
         capacity=transfers.squad_capacity(self.profile,self.config) if destination==transfers.MY_TEAM and self.config else 64
         self.transfer_destination_info.set(f'{self.transfer_team_name(destination)} · {count}/{capacity} cầu thủ · sau chuyển: {after}')
         notice=' Khi chuyển khỏi Đội của tôi, thẻ sở hữu hiện tại bị bỏ; CLB dùng chỉ số gốc.' if source==transfers.MY_TEAM else ''
+        if destination==transfers.MY_TEAM and source!=transfers.MY_TEAM and pid is not None:
+            clubs=transfers.club_ids(self.team_catalog,self.draft_team_blob or self.native_team_blob)
+            has_club=any(any(row['pid']==pid for row in self.native_teams[tid]['players']) for tid in clubs & set(self.native_teams))
+            notice=' Giữ đăng ký CLB cũ để cầu thủ trở về khi Release trong game.' if has_club else ' Cầu thủ chưa có CLB để trở về khi Release.'
         self.transfer_details.set((f'{self.team_player_name(pid)} → {self.transfer_team_name(destination)}.' if pid is not None else 'Chọn cầu thủ trong danh sách nguồn.')+notice)
 
     def stage_transfer(self):
@@ -1492,6 +1497,8 @@ class App(tk.Tk):
                 elif choice in self.commentary_voices:aliases[pid]=self.commentary_voices[choice]
                 else:raise ValueError('Tên bình luận đã chọn không hợp lệ.')
             new_native=commentary.patch_library(native,aliases) if aliases!=self.commentary_aliases else None
+            if self.transfer_drafts:
+                new_native=owned_players_patch.patch_library(new_native if new_native is not None else native)
             new_profile,new_catalog,new_players=prepare_batch(self.profile,self.catalog,self.raw,self.offsets,edits)
             if self.transfer_drafts:
                 transfers.validate(new_profile,new_catalog,team_blob,links_blob,transfers.squad_capacity(new_profile,self.config),[tid for tid,values in team_edits.items() if values.get('lineup')])

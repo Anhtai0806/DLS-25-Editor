@@ -69,6 +69,7 @@ The game is stopped while data is being changed and started again afterward. Eac
 - Choose a reserve to replace an outgoing starter, and optionally a starter to replace at the destination. Goalkeepers must replace goalkeepers; squad limits are checked.
 - Click **Lưu nháp chuyển nhượng** for each move, then **Sao lưu và áp dụng tất cả** once. **Bỏ tất cả thay đổi nháp** discards all unsaved player, team and transfer edits.
 - Transfers cost no currency and synchronize club registrations, lineups and special roles. National-team memberships are preserved.
+- When receiving a player into your squad, the native club registration remembers their previous club, slot, shirt and roles. The game hides owned players from opponents; after **Release** they can play for that club again. An explicit transfer to another club replaces this return destination. Players with no club have no return destination; old transfers that already removed it cannot be reconstructed automatically.
 - Incoming owned cards reuse available recovery/market stats. Moving an owned player out removes their owned card; clubs use catalog stats, so trained card upgrades do not carry into the club.
 
 #### Other supported patch
@@ -146,6 +147,7 @@ Khi lưu, game được đóng, APK được xây dựng/căn chỉnh/ký/cài l
 - Chọn dự bị thay người rời đội nếu cần, và chọn đá chính/dự bị ở đội nhận. Thủ môn phải thay thủ môn; ứng dụng kiểm tra quân số và sức chứa thực tế.
 - Bấm **Lưu nháp chuyển nhượng** cho từng lượt, rồi **Sao lưu và áp dụng tất cả** một lần. **Bỏ tất cả thay đổi nháp** hủy toàn bộ nháp cầu thủ, đội bóng và chuyển nhượng chưa lưu.
 - Chuyển trực tiếp không trừ tiền, đồng bộ đăng ký CLB, đội hình và vai trò. Đăng ký đội tuyển quốc gia được giữ nguyên.
+- Khi nhận vào Đội của tôi, Editor giữ đăng ký CLB cũ, vị trí, số áo và vai trò để ghi nhớ đội trở về. Game ẩn cầu thủ đang sở hữu khỏi đối thủ; sau **Release**, họ có thể thi đấu lại cho CLB cũ. Chuyển sang CLB khác bằng Editor sẽ cập nhật đội trở về. Cầu thủ không có CLB thì không có đội để trả; các lượt chuyển cũ đã xóa đăng ký không tự khôi phục được.
 - Cầu thủ nhận vào đội dùng lại chỉ số thẻ mua lại/thị trường nếu có. Chuyển cầu thủ sở hữu ra CLB sẽ xóa thẻ sở hữu; CLB dùng chỉ số danh mục nên không giữ nâng cấp của thẻ đã luyện.
 
 #### Bản vá khác
