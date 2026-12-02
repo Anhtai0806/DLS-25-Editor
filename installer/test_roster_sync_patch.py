@@ -28,6 +28,11 @@ class RosterSyncPatchTest(unittest.TestCase):
             with mock.patch.object(Path, 'read_bytes', side_effect=FileNotFoundError):
                 with self.assertRaises(ValueError): roster_sync_patch.patch_dex(original)
 
+    def test_previous_roster_guard_upgrades_to_allstar_fix(self):
+        previous = b'checked previous roster guard'
+        with mock.patch.object(roster_sync_patch, 'LEGACY', hashlib.sha256(previous).hexdigest()):
+            self.assertEqual(roster_sync_patch.patch_dex(previous), roster_sync_patch.PAYLOAD.read_bytes())
+
 
 if __name__ == '__main__':
     unittest.main()
