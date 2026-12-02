@@ -24,6 +24,8 @@ import commentary
 import team_data
 import team_names
 import team_logo
+import roster_sync
+import roster_sync_patch
 from countries import COUNTRIES
 
 ROOT = Path(__file__).resolve().parent
@@ -386,6 +388,7 @@ def prepare_batch(profile, catalog, raw, offsets, edits):
         except ValueError as e:
             name = catalog['players'].get(str(pid), {}).get('name', 'Không rõ tên')
             raise ValueError(f'Cầu thủ {name} (ID {pid}):\n{error_message(e)}') from e
+    roster_sync.synchronize(result, profile['Prf']['DrT']['Man'])
     return result, cat, zlib.compress(table, 9)
 
 
@@ -1319,6 +1322,9 @@ class App(tk.Tk):
             new_native=commentary.patch_library(native,aliases) if aliases!=self.commentary_aliases else None
             new_profile,new_catalog,new_players=prepare_batch(json.loads(profile_bytes),catalog,self.raw,self.offsets,edits)
             config_assets=team_assets
+            if new_profile.get(roster_sync.PENDING):
+                with zipfile.ZipFile(apk) as source:
+                    config_assets['classes5.dex']=roster_sync_patch.patch_dex(source.read('classes5.dex'))
             photo_paths={}
             if images:
                 new_config,photo_paths=photo_override_plan(config,images,lambda path:private_path_available(serial,path))

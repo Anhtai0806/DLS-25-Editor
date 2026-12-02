@@ -152,3 +152,13 @@ Khi lưu, game được đóng, APK được xây dựng/căn chỉnh/ký/cài l
 - `data/`: APK và dữ liệu tạm được tạo trong quá trình kết nối/lưu.
 - `backups/`: bản sao lưu theo thời điểm trước mỗi lần thay đổi.
 - `images/`: ảnh tham khảo mẫu đầu, tóc, râu và tài nguyên hiển thị.
+
+### Đồng bộ đội hình và vai trò
+
+Trước khi ghi, Editor đối chiếu đội hình với thẻ sở hữu và danh sách đăng ký,
+đồng thời xử lý vai trò còn trỏ vào cầu thủ dự bị hoặc đã rời đội. Với bản debug
+được hỗ trợ, thay đổi đội hình/vai trò được bảo vệ khỏi yêu cầu cũ đang chờ gửi
+trong lần đăng nhập đầu tiên; sau đó người chơi vẫn đổi đội hình bình thường.
+Bản game khác mã đã kiểm tra sẽ bị từ chối trước khi ghi thay đổi này.
+
+Chi tiết cho lập trình viên và cách xây dựng lại bản vá: [vendor/roster_sync/README.md](vendor/roster_sync/README.md).
