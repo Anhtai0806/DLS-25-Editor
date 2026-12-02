@@ -8,6 +8,11 @@ Bấm liên kết trên để tải bộ cài trực tiếp. Không dùng **Code
 
 English | Tiếng Việt
 
+Tab **Chuyển nhượng** hỗ trợ chuyển giữa các CLB hoặc vào/ra Đội của tôi,
+chọn người thay và lưu nhiều lượt dưới dạng nháp trước khi sao lưu, áp dụng chung.
+Đội hình và vai trò được đồng bộ; đăng ký đội tuyển được giữ nguyên.
+Chuyển thẻ sở hữu ra CLB không giữ nâng cấp đã luyện trong chỉ số CLB.
+
 Latest team editing: rename teams, import logos from files or HTTP/HTTPS URLs,
 and prepare formation/lineup changes for multiple teams before one backup and install.
 Only formations with a valid position template are offered; mouse-wheel scrolling
@@ -43,6 +48,7 @@ The game is stopped during an update and started afterward. Each update creates 
 
 ### Functions
 
+- **Transfers**: stage moves between clubs or into/out of your squad, choose starter/reserve replacements, then back up and apply together. Lineups and roles synchronize; national memberships remain intact. Moving an owned card out does not preserve its trained upgrades in club stats.
 - **In squad**: search and edit players currently in the profile.
 - **All players**: search by player name or ID, including players not owned. Editing does not add a player to the squad.
 - **Player information**: names, short in-game name, country, height, preferred foot, position, card type and Special year.

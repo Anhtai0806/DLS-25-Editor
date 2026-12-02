@@ -63,6 +63,14 @@ The game is stopped while data is being changed and started again afterward. Eac
 - **Sửa đội hình / Edit lineup**: hold Ctrl and select one starting player and one substitute, then swap them while preserving the pitch slots. Players with special roles cannot be swapped.
 - **Áp dụng sơ đồ / Apply formation**: change a supported formation. The tool keeps the existing eleven players, so an unusual position assignment may occur. Only formation codes with a known data pattern are safe to use; codes 3 and 20 have been checked more directly.
 
+#### Transfers
+
+- Open **Chuyển nhượng**, choose a source, player and receiving club or **Đội của tôi**.
+- Choose a reserve to replace an outgoing starter, and optionally a starter to replace at the destination. Goalkeepers must replace goalkeepers; squad limits are checked.
+- Click **Lưu nháp chuyển nhượng** for each move, then **Sao lưu và áp dụng tất cả** once. **Bỏ tất cả thay đổi nháp** discards all unsaved player, team and transfer edits.
+- Transfers cost no currency and synchronize club registrations, lineups and special roles. National-team memberships are preserved.
+- Incoming owned cards reuse available recovery/market stats. Moving an owned player out removes their owned card; clubs use catalog stats, so trained card upgrades do not carry into the club.
+
 #### Other supported patch
 
 - The Career stamina patch can restore up to 20% of the stamina bar after a Career match for players included in the game energy list. Other game modes have not been verified.
@@ -131,6 +139,14 @@ Khi lưu, game được đóng, APK được xây dựng/căn chỉnh/ký/cài l
 - **Xem trước logo**: chọn đội để xem logo đã lưu trong game. Khi đổi ảnh từ tệp hoặc URL, ảnh mới hiện ngay với nhãn **Logo nháp · chưa áp dụng**. Sau khi lưu thành công, ảnh xem trước đọc lại từ dữ liệu game đã lưu.
 - **Sửa đội hình**: giữ Ctrl chọn một cầu thủ đá chính và một cầu thủ dự bị, sau đó đổi chỗ và giữ nguyên vị trí trên sân. Cầu thủ có vai trò đặc biệt không đổi được.
 - **Áp dụng sơ đồ**: đổi sơ đồ được hỗ trợ. Công cụ giữ nguyên 11 cầu thủ hiện có nên có thể tạo vị trí không tự nhiên; chỉ nên dùng mã có mẫu dữ liệu đã biết, trong đó mã 3 và 20 đã được kiểm tra rõ hơn.
+
+#### Chuyển nhượng
+
+- Mở tab **Chuyển nhượng**, chọn nguồn, cầu thủ và CLB nhận hoặc **Đội của tôi**.
+- Chọn dự bị thay người rời đội nếu cần, và chọn đá chính/dự bị ở đội nhận. Thủ môn phải thay thủ môn; ứng dụng kiểm tra quân số và sức chứa thực tế.
+- Bấm **Lưu nháp chuyển nhượng** cho từng lượt, rồi **Sao lưu và áp dụng tất cả** một lần. **Bỏ tất cả thay đổi nháp** hủy toàn bộ nháp cầu thủ, đội bóng và chuyển nhượng chưa lưu.
+- Chuyển trực tiếp không trừ tiền, đồng bộ đăng ký CLB, đội hình và vai trò. Đăng ký đội tuyển quốc gia được giữ nguyên.
+- Cầu thủ nhận vào đội dùng lại chỉ số thẻ mua lại/thị trường nếu có. Chuyển cầu thủ sở hữu ra CLB sẽ xóa thẻ sở hữu; CLB dùng chỉ số danh mục nên không giữ nâng cấp của thẻ đã luyện.
 
 #### Bản vá khác
 

@@ -26,6 +26,7 @@ import team_names
 import team_logo
 import roster_sync
 import roster_sync_patch
+import transfers
 from countries import COUNTRIES
 
 ROOT = Path(__file__).resolve().parent
@@ -485,6 +486,7 @@ class App(tk.Tk):
         self.geometry(f'{min(1700,self.winfo_screenwidth()-40)}x{min(900,self.winfo_screenheight()-80)}'); self.minsize(1200, 650)
         self.serial = None; self.profile = None; self.catalog = None; self.raw = None; self.offsets = None; self.ids = []; self.all_ids = []; self.team_catalog = {}; self.team_abbreviations = {}; self.native_teams = {}; self.vars = {}; self.busy = False
         self.drafts = {}; self.team_drafts = {}; self.draft_team_blob = None; self.draft_links_blob = None; self.current_pid = None; self.original_form = None; self.loading_form = False; self.edit_widgets = []
+        self.transfer_drafts=[];self.loaded_profile=None;self.loaded_catalog=None;self.config=None
         self.commentary_voices = {}; self.commentary_aliases = {}; self.native_library = None
         self.photo_pack = None; self.photo_overrides = {}; self.preview_image = None; self.preview_photo_key = None
         self.team_logo_textures={};self.team_logo_image=None
@@ -499,8 +501,10 @@ class App(tk.Tk):
         body = ttk.Frame(self, padding=12); body.pack(fill='both', expand=True)
         left = ttk.Frame(body); left.pack(side='left', fill='y', padx=(0,15))
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True)
-        squad=ttk.Frame(self.tabs);all_players=ttk.Frame(self.tabs);teams_tab=ttk.Frame(self.tabs)
+        squad=ttk.Frame(self.tabs);all_players=ttk.Frame(self.tabs);teams_tab=ttk.Frame(self.tabs);transfers_tab=ttk.Frame(self.tabs)
         self.tabs.add(squad,text='Trong đội');self.tabs.add(all_players,text='Tất cả cầu thủ');self.tabs.add(teams_tab,text='Đội bóng')
+        self.tabs.add(transfers_tab,text='Chuyển nhượng')
+        ttk.Label(transfers_tab,text='Chuyển cầu thủ giữa các CLB hoặc vào/ra Đội của tôi.\n\nLưu các lượt chuyển thành nháp, rồi bấm Sao lưu và áp dụng tất cả.',wraplength=265,padding=10).pack(fill='x')
         self.search = tk.StringVar(); self.search.trace_add('write', lambda *_:self.fill_list()); search_entry=ttk.Entry(squad, textvariable=self.search, width=32); search_entry.pack(fill='x', pady=5); self.edit_widgets.append((search_entry,'normal'))
         self.lst = tk.Listbox(squad, width=38, font=('Segoe UI', 10), exportselection=False); self.lst.pack(fill='both', expand=True); self.lst.bind('<<ListboxSelect>>', self.selected)
         self.edit_widgets.append((self.lst,'normal'))
@@ -519,6 +523,8 @@ class App(tk.Tk):
         self.team_ids=[];self.team_player_ids=[]
         self.pending_label=tk.StringVar(value='0 cầu thủ chờ áp dụng');ttk.Label(left,textvariable=self.pending_label).pack(anchor='w',pady=(6,0))
         content_panel = ttk.Frame(body); content_panel.pack(side='left', fill='both', expand=True)
+        self.build_transfer_view(content_panel)
+        self.tabs.bind('<<NotebookTabChanged>>',self.transfer_tab_changed)
         self.team_view=ttk.Frame(content_panel,padding=12)
         team_controls=ttk.Frame(self.team_view);team_controls.pack(side='left',fill='y')
         self.team_title=ttk.Label(team_controls,text='Chọn một đội',font=('Segoe UI',18,'bold'),wraplength=280);self.team_title.pack(anchor='w')
@@ -682,6 +688,165 @@ class App(tk.Tk):
         bind_scroll(right)
         self.form_canvas.bind('<MouseWheel>', scroll_form)
 
+    def build_transfer_view(self, parent):
+        self.transfer_view=ttk.Frame(parent,padding=12)
+        view=self.transfer_view
+        ttk.Label(view,text='Chuyển nhượng cầu thủ',font=('Segoe UI',18,'bold')).pack(anchor='w')
+        ttk.Label(view,text='Chuyển trực tiếp, không trừ tiền. Lưu nháp các lượt chuyển rồi bấm Sao lưu và áp dụng tất cả.',wraplength=650).pack(anchor='w',pady=(4,10))
+        grid=ttk.Frame(view);grid.pack(fill='both',expand=True)
+        grid.columnconfigure(0,weight=1);grid.columnconfigure(1,weight=1);grid.rowconfigure(4,weight=1)
+        ttk.Label(grid,text='Nguồn cầu thủ').grid(row=0,column=0,sticky='w')
+        ttk.Label(grid,text='Đội nhận cầu thủ').grid(row=0,column=1,sticky='w',padx=(12,0))
+        self.transfer_source=ttk.Combobox(grid,state='readonly',width=40)
+        self.transfer_destination=ttk.Combobox(grid,state='readonly',width=40)
+        self.transfer_source.grid(row=1,column=0,sticky='ew',pady=5)
+        self.transfer_destination.grid(row=1,column=1,sticky='ew',padx=(12,0),pady=5)
+        self.transfer_source.bind('<<ComboboxSelected>>',lambda event:self.refresh_transfer_players())
+        self.transfer_destination.bind('<<ComboboxSelected>>',lambda event:self.refresh_transfer_choices())
+        self.transfer_search=tk.StringVar();self.transfer_search.trace_add('write',lambda *_:self.refresh_transfer_players())
+        search=ttk.Entry(grid,textvariable=self.transfer_search)
+        search.grid(row=2,column=0,sticky='ew',pady=5)
+        ttk.Label(grid,text='Tìm theo tên hoặc ID cầu thủ').grid(row=3,column=0,sticky='w')
+        self.transfer_destination_info=tk.StringVar(value='Kết nối điện thoại để tải dữ liệu.')
+        ttk.Label(grid,textvariable=self.transfer_destination_info).grid(row=3,column=1,sticky='w',padx=(12,0))
+        source_box=ttk.Frame(grid);source_box.grid(row=4,column=0,sticky='nsew',pady=5)
+        target_box=ttk.Frame(grid);target_box.grid(row=4,column=1,sticky='nsew',padx=(12,0),pady=5)
+        self.transfer_players=tk.Listbox(source_box,height=10,exportselection=False)
+        self.transfer_roster=tk.Listbox(target_box,height=10,exportselection=False)
+        for frame,listing in ((source_box,self.transfer_players),(target_box,self.transfer_roster)):
+            scrollbar=ttk.Scrollbar(frame,orient='vertical',command=listing.yview);scrollbar.pack(side='right',fill='y')
+            listing.pack(side='left',fill='both',expand=True);listing.configure(yscrollcommand=scrollbar.set)
+        self.transfer_players.bind('<<ListboxSelect>>',lambda event:self.refresh_transfer_choices())
+        ttk.Label(grid,text='Dự bị thay người rời đội nếu cần').grid(row=5,column=0,sticky='w')
+        ttk.Label(grid,text='Vị trí ở đội nhận').grid(row=5,column=1,sticky='w',padx=(12,0))
+        self.transfer_replacement=ttk.Combobox(grid,state='readonly')
+        self.transfer_placement=ttk.Combobox(grid,state='readonly')
+        self.transfer_replacement.grid(row=6,column=0,sticky='ew',pady=5)
+        self.transfer_placement.grid(row=6,column=1,sticky='ew',padx=(12,0),pady=5)
+        self.transfer_details=tk.StringVar(value='Chọn nguồn, cầu thủ và đội nhận.')
+        ttk.Label(grid,textvariable=self.transfer_details,wraplength=650).grid(row=7,column=0,columnspan=2,sticky='w',pady=6)
+        actions=ttk.Frame(grid);actions.grid(row=8,column=0,columnspan=2,sticky='w',pady=6)
+        self.transfer_stage_button=ttk.Button(actions,text='Lưu nháp chuyển nhượng',command=self.stage_transfer)
+        self.transfer_stage_button.pack(side='left')
+        discard=ttk.Button(actions,text='Bỏ tất cả thay đổi nháp',command=self.discard_changes)
+        discard.pack(side='left',padx=10)
+        ttk.Label(grid,text='Các lượt chuyển đang chờ áp dụng').grid(row=9,column=0,columnspan=2,sticky='w')
+        self.transfer_pending=tk.Listbox(grid,height=4,exportselection=False)
+        self.transfer_pending.grid(row=10,column=0,columnspan=2,sticky='ew',pady=5)
+        for combo in (self.transfer_source,self.transfer_destination,self.transfer_replacement,self.transfer_placement):
+            combo.bind('<MouseWheel>',lambda event:'break')
+            combo.bind('<Button-4>',lambda event:'break');combo.bind('<Button-5>',lambda event:'break')
+            self.edit_widgets.append((combo,'readonly'))
+        for widget in (search,self.transfer_players,self.transfer_roster,self.transfer_pending,self.transfer_stage_button,discard):
+            self.edit_widgets.append((widget,'normal'))
+        self.transfer_source_ids=[];self.transfer_destination_ids=[];self.transfer_player_ids=[]
+        self.transfer_replacement_ids=[None];self.transfer_placement_ids=[None]
+
+    def transfer_tab_changed(self,event=None):
+        if not hasattr(self,'player_view'):return
+        if self.tabs.index(self.tabs.select())==3:
+            self.player_view.pack_forget();self.team_view.pack_forget()
+            self.transfer_view.pack(fill='both',expand=True);self.refresh_transfer_teams()
+        elif self.transfer_view.winfo_manager():
+            self.transfer_view.pack_forget()
+            if self.tabs.index(self.tabs.select())==2 and self.team_list.curselection():self.selected_team()
+            else:self.player_view.pack(fill='both',expand=True)
+
+    def transfer_team_name(self, tid):
+        if tid is None:return 'Tất cả cầu thủ chưa sở hữu'
+        if tid==transfers.MY_TEAM:return 'Đội của tôi'
+        return self.team_names_preview().get(str(tid),f'CLB {tid}')
+
+    def refresh_transfer_teams(self):
+        source=self.transfer_source_ids[self.transfer_source.current()] if self.transfer_source.current()>=0 else None
+        destination=self.transfer_destination_ids[self.transfer_destination.current()] if self.transfer_destination.current()>=0 else transfers.MY_TEAM
+        clubs=sorted(transfers.club_ids(self.team_catalog,self.draft_team_blob or self.native_team_blob) & set(self.native_teams),key=lambda tid:search_text(self.transfer_team_name(tid))) if self.profile is not None and hasattr(self,'native_team_blob') else []
+        self.transfer_source_ids=[None,transfers.MY_TEAM,*clubs];self.transfer_destination_ids=[transfers.MY_TEAM,*clubs]
+        self.transfer_source['values']=[self.transfer_team_name(tid) for tid in self.transfer_source_ids]
+        self.transfer_destination['values']=[self.transfer_team_name(tid) for tid in self.transfer_destination_ids]
+        self.transfer_source.current(self.transfer_source_ids.index(source) if source in self.transfer_source_ids else 0)
+        self.transfer_destination.current(self.transfer_destination_ids.index(destination) if destination in self.transfer_destination_ids else 0)
+        self.transfer_pending.delete(0,'end')
+        for plan in self.transfer_drafts:
+            self.transfer_pending.insert('end',f'{self.team_player_name(plan["pid"])} · {self.transfer_team_name(plan["source"])} → {self.transfer_team_name(plan["destination"])}')
+        self.refresh_transfer_players()
+
+    def refresh_transfer_players(self):
+        if not hasattr(self,'transfer_players'):return
+        selected=self.transfer_player_ids[self.transfer_players.curselection()[0]] if self.transfer_players.curselection() else None
+        self.transfer_players.delete(0,'end');self.transfer_player_ids=[]
+        if self.profile is None or self.catalog is None:return
+        source=self.transfer_source_ids[self.transfer_source.current()]
+        owned=set(self.profile['Prf']['DrT']['Man']['LU'])
+        ids=owned if source==transfers.MY_TEAM else (set(map(int,self.catalog['players']))-owned if source is None else {p['pid'] for p in self.native_teams[source]['players']}-owned)
+        term=search_text(self.transfer_search.get())
+        rows=[]
+        for pid in ids:
+            if pid not in self.offsets:continue
+            draft=self.drafts.get(pid);name=(draft['first']+' '+draft['last']) if draft else self.team_player_name(pid)
+            if term and term not in search_text(name) and term not in str(pid):continue
+            rows.append((search_text(name),pid,f'{name} · {pid}'))
+        for _,pid,label in sorted(rows):
+            self.transfer_player_ids.append(pid);self.transfer_players.insert('end',label)
+        if selected in self.transfer_player_ids:self.transfer_players.selection_set(self.transfer_player_ids.index(selected))
+        self.refresh_transfer_choices()
+
+    def refresh_transfer_choices(self):
+        if self.profile is None or self.catalog is None or self.transfer_destination.current()<0:return
+        pid=self.transfer_player_ids[self.transfer_players.curselection()[0]] if self.transfer_players.curselection() else None
+        source=self.transfer_source_ids[self.transfer_source.current()];destination=self.transfer_destination_ids[self.transfer_destination.current()]
+        owned=self.profile['Prf']['DrT']['Man']['LU']
+        def group(player):
+            card=next((p for p in self.profile['Prf']['PrPs']['PrPl'] if p['PID']==player and 1 in p.get('PPt',[])),None)
+            return card['PGP'] if card else self.catalog['players'][str(player)]['position_group']
+        source_rows=[{'pid':p,'flags':int(i<11)} for i,p in enumerate(owned)] if source==transfers.MY_TEAM else self.native_teams.get(source,{}).get('players',[])
+        candidates=[]
+        if pid in [p['pid'] for p in source_rows[:11]]:
+            candidates=[p['pid'] for p in source_rows[11:] if p['flags']==0 and (group(p['pid'])==0)==(group(pid)==0)]
+        self.transfer_replacement_ids=[None,*candidates]
+        self.transfer_replacement['values']=['Tự chọn dự bị phù hợp',*[f'{self.team_player_name(p)} · {p}' for p in candidates]];self.transfer_replacement.current(0)
+        target_rows=[{'pid':p} for p in owned] if destination==transfers.MY_TEAM else self.native_teams[destination]['players']
+        candidates=[p['pid'] for p in target_rows[:11] if pid is not None and p['pid']!=pid and (group(p['pid'])==0)==(group(pid)==0)]
+        if pid in [p['pid'] for p in target_rows]:candidates=[]
+        self.transfer_placement_ids=[None,*candidates]
+        self.transfer_placement['values']=['Dự bị / giữ vị trí hiện có',*[f'Đá chính · thay {self.team_player_name(p)} · {p}' for p in candidates]];self.transfer_placement.current(0)
+        self.transfer_roster.delete(0,'end')
+        for i,row in enumerate(target_rows):
+            p=row['pid'];label=f'{"Đá chính" if i<11 else "Dự bị"} · {self.team_player_name(p)} · {p}'
+            if destination!=transfers.MY_TEAM and p in owned:label+=' · đang thuộc Đội của tôi'
+            self.transfer_roster.insert('end',label)
+        count=len(target_rows);after=count+int(pid is not None and pid not in [p['pid'] for p in target_rows])
+        capacity=transfers.squad_capacity(self.profile,self.config) if destination==transfers.MY_TEAM and self.config else 64
+        self.transfer_destination_info.set(f'{self.transfer_team_name(destination)} · {count}/{capacity} cầu thủ · sau chuyển: {after}')
+        notice=' Khi chuyển khỏi Đội của tôi, thẻ sở hữu hiện tại bị bỏ; CLB dùng chỉ số gốc.' if source==transfers.MY_TEAM else ''
+        self.transfer_details.set((f'{self.team_player_name(pid)} → {self.transfer_team_name(destination)}.' if pid is not None else 'Chọn cầu thủ trong danh sách nguồn.')+notice)
+
+    def stage_transfer(self):
+        if self.busy or self.profile is None:return
+        if not self.transfer_players.curselection() or self.transfer_destination.current()<0:
+            messagebox.showinfo('Chọn cầu thủ','Chọn cầu thủ nguồn và đội nhận trước khi lưu nháp.');return
+        pid=self.transfer_player_ids[self.transfer_players.curselection()[0]]
+        source=self.transfer_source_ids[self.transfer_source.current()];destination=self.transfer_destination_ids[self.transfer_destination.current()]
+        try:
+            result=transfers.move(self.profile,self.catalog,self.draft_team_blob or self.native_team_blob,self.draft_links_blob or self.native_links_blob,self.team_catalog,transfers.squad_capacity(self.profile,self.config),pid=pid,source=source,destination=destination,
+                                  source_replacement=self.transfer_replacement_ids[max(0,self.transfer_replacement.current())],target_starter=self.transfer_placement_ids[max(0,self.transfer_placement.current())])
+        except (ValueError,KeyError) as error:
+            messagebox.showerror('Không thể chuyển nhượng',error_message(error));return
+        self.profile,self.catalog,self.draft_team_blob,self.draft_links_blob,affected=result
+        self.native_teams=team_data.read_tables(self.draft_team_blob,self.draft_links_blob)
+        for tid in affected:self.team_drafts.setdefault(tid,{})['lineup']=True
+        self.transfer_drafts.append({'pid':pid,'source':source,'destination':destination})
+        self.current_pid=None;self.original_form=None;self.selected_group=None
+        self.update_pending();self.fill_list();self.fill_all_list();self.fill_teams();self.update_owned_fields();self.refresh_transfer_teams()
+        self.status.set('Đã lưu nháp chuyển nhượng. Bấm Sao lưu và áp dụng tất cả để lưu vào game.')
+
+    def discard_changes(self):
+        if self.busy or self.loaded_profile is None:return
+        if not messagebox.askyesno('Bỏ tất cả nháp','Bỏ toàn bộ thay đổi cầu thủ, đội bóng và chuyển nhượng chưa áp dụng?'):return
+        self.profile,self.catalog=self.loaded_profile,self.loaded_catalog
+        self.native_teams=team_data.read_tables(self.native_team_blob,self.native_links_blob)
+        self.reset_drafts();self.status.set('Đã bỏ tất cả thay đổi nháp. Dữ liệu game chưa bị thay đổi.')
+
     def animate_spinner(self):
         self.spinner.delete('all')
         for i in range(12):
@@ -721,11 +886,11 @@ class App(tk.Tk):
     def close(self):
         if self.busy:
             messagebox.showwarning('Đang xử lý','Hãy đợi thao tác hoàn tất trước khi đóng ứng dụng.')
-        elif not (self.drafts or self.team_drafts) or messagebox.askyesno('Chưa áp dụng','Bạn có thay đổi chưa áp dụng. Đóng ứng dụng và bỏ các thay đổi này?'):
+        elif not (self.drafts or self.team_drafts or self.transfer_drafts) or messagebox.askyesno('Chưa áp dụng','Bạn có thay đổi chưa áp dụng. Đóng ứng dụng và bỏ các thay đổi này?'):
             self.destroy()
 
     def connect_device(self):
-        if (self.drafts or self.team_drafts) and not messagebox.askyesno('Chưa áp dụng','Kết nối lại sẽ bỏ các thay đổi chưa áp dụng. Tiếp tục?'):
+        if (self.drafts or self.team_drafts or self.transfer_drafts) and not messagebox.askyesno('Chưa áp dụng','Kết nối lại sẽ bỏ các thay đổi chưa áp dụng. Tiếp tục?'):
             return
         self.run(self.load, 'Đang kết nối điện thoại, vui lòng chờ…')
 
@@ -749,16 +914,19 @@ class App(tk.Tk):
         self.commentary_voices=commentary.voices(native);self.commentary_aliases=commentary.aliases(native);self.native_library=native
         self.commentary_field['values']=(commentary.DEFAULT,*self.commentary_voices)
         self.serial,self.profile,self.catalog,self.raw,self.offsets=serial,profile,catalog,raw,offsets
+        self.loaded_profile,self.loaded_catalog,self.config=profile,catalog,config
         self.team_catalog=teams;self.team_abbreviations=abbreviations;self.team_logo_textures=logos;self.native_teams=native_teams;self.native_team_blob=native_team_blob;self.native_links_blob=native_links_blob
         return f'Đã kết nối. Có {len(profile["Prf"]["DrT"]["Man"]["LU"])} cầu thủ trong đội.'
 
     def reset_drafts(self):
+        self.transfer_drafts.clear()
         self.team_drafts.clear();self.draft_team_blob=None;self.draft_links_blob=None
         self.drafts.clear();self.current_pid=None;self.original_form=None;self.selected_group=None
         self.title_player.config(text='Chọn một cầu thủ');self.update_pending();self.fill_list();self.fill_all_list();self.fill_teams();self.update_owned_fields();self.draw_player_preview()
+        self.refresh_transfer_teams()
 
     def update_pending(self):
-        self.pending_label.set(f'{len(self.drafts)} cầu thủ · {len(self.team_drafts)} đội chờ lưu')
+        self.pending_label.set(f'{len(self.drafts)} cầu thủ · {len(self.team_drafts)} đội · {len(self.transfer_drafts)} chuyển nhượng chờ lưu')
 
     def team_names_preview(self):
         names=dict(self.team_catalog.get('names',{}))
@@ -788,6 +956,7 @@ class App(tk.Tk):
     def selected_team(self,event=None):
         if not self.team_list.curselection():return
         tid=self.team_ids[self.team_list.curselection()[0]];rows=[];team=self.native_teams.get(tid)
+        self.transfer_view.pack_forget()
         codes=sorted(team_data.formation_patterns(self.native_teams)) if team and len(team['players'])>=11 else []
         self.formation_picker['values']=[f'{code} - {team_data.formation_name(code)}' for code in codes]
         self.team_formation.set('')
@@ -1020,6 +1189,7 @@ class App(tk.Tk):
         if self.all_list.curselection():self.select_player(self.all_ids[self.all_list.curselection()[0]])
 
     def select_player(self,pid):
+        self.transfer_view.pack_forget()
         self.team_view.pack_forget();self.player_view.pack(fill='both',expand=True)
         off=self.offsets[pid]
         if pid==self.current_pid:return
@@ -1264,13 +1434,15 @@ class App(tk.Tk):
             target.set(source.get())
 
     def apply(self):
-        if not (self.drafts or self.team_drafts):
+        if not (self.drafts or self.team_drafts or self.transfer_drafts):
             messagebox.showinfo('Chưa có thay đổi','Hãy chỉnh ít nhất một cầu thủ hoặc đội bóng trước khi áp dụng.');return
         edits=copy.deepcopy(self.drafts)
         team_edits=copy.deepcopy(self.team_drafts)
         team_blob=self.draft_team_blob;links_blob=self.draft_links_blob
         try:
-            prepare_batch(self.profile,self.catalog,self.raw,self.offsets,edits)
+            preview_profile,preview_catalog,_=prepare_batch(self.profile,self.catalog,self.raw,self.offsets,edits)
+            if self.transfer_drafts:
+                transfers.validate(preview_profile,preview_catalog,team_blob,links_blob,transfers.squad_capacity(preview_profile,self.config),[tid for tid,values in team_edits.items() if values.get('lineup')])
             paths={pid:values['avatar'] for pid,values in edits.items() if values['avatar']}
             images={pid:prepare_avatar(path) for pid,path in paths.items()}
         except Exception as e: messagebox.showerror('Dữ liệu không hợp lệ',error_message(e));return
@@ -1280,7 +1452,7 @@ class App(tk.Tk):
             signing_tools()
             adb(serial,'shell','am','force-stop',PACKAGE)
             profile_bytes=read_private(serial,PROFILE); current_bytes=read_private(serial,'files/players.dat')
-            if json.loads(profile_bytes)!=self.profile or current_bytes!=zlib.compress(self.raw,9) and zlib.decompress(current_bytes)!=self.raw:
+            if json.loads(profile_bytes)!=(self.loaded_profile or self.profile) or current_bytes!=zlib.compress(self.raw,9) and zlib.decompress(current_bytes)!=self.raw:
                 raise ValueError('Dữ liệu trên điện thoại đã thay đổi. Hãy kết nối lại trước khi sửa.')
             apk=ensure_apk(serial)
             with zipfile.ZipFile(apk) as z:
@@ -1311,7 +1483,7 @@ class App(tk.Tk):
                 old_teams=read_private(serial,'files/teams.dat');old_links=read_private(serial,'files/teamplayerlinks.dat')
                 if old_teams!=self.native_team_blob or old_links!=self.native_links_blob:
                     raise ValueError('Dữ liệu đội đã thay đổi. Hãy kết nối lại.')
-            if catalog!=self.catalog:raise ValueError('APK đã thay đổi. Hãy kết nối lại.')
+            if catalog!=(self.loaded_catalog or self.catalog):raise ValueError('APK đã thay đổi. Hãy kết nối lại.')
             if native!=self.native_library:raise ValueError('Thư viện game đã thay đổi. Hãy kết nối lại.')
             aliases=dict(self.commentary_aliases)
             for pid,values in edits.items():
@@ -1320,8 +1492,12 @@ class App(tk.Tk):
                 elif choice in self.commentary_voices:aliases[pid]=self.commentary_voices[choice]
                 else:raise ValueError('Tên bình luận đã chọn không hợp lệ.')
             new_native=commentary.patch_library(native,aliases) if aliases!=self.commentary_aliases else None
-            new_profile,new_catalog,new_players=prepare_batch(json.loads(profile_bytes),catalog,self.raw,self.offsets,edits)
+            new_profile,new_catalog,new_players=prepare_batch(self.profile,self.catalog,self.raw,self.offsets,edits)
+            if self.transfer_drafts:
+                transfers.validate(new_profile,new_catalog,team_blob,links_blob,transfers.squad_capacity(new_profile,self.config),[tid for tid,values in team_edits.items() if values.get('lineup')])
             config_assets=team_assets
+            if self.transfer_drafts and team_blob is not None:
+                config_assets[NATIVE_TEAMS]=team_blob;config_assets[TEAM_LINKS]=links_blob
             if new_profile.get(roster_sync.PENDING):
                 with zipfile.ZipFile(apk) as source:
                     config_assets['classes5.dex']=roster_sync_patch.patch_dex(source.read('classes5.dex'))
@@ -1357,13 +1533,14 @@ class App(tk.Tk):
             shutil.copy2(signed,apk)
             adb(serial,'shell','monkey','-p',PACKAGE,'-c','android.intent.category.LAUNCHER','1')
             self.profile=new_profile; self.catalog=new_catalog; self.raw,self.offsets=parse_table(new_players)
+            self.loaded_profile,self.loaded_catalog=new_profile,new_catalog
             self.photo_overrides.update(images);self.preview_photo_key=None
             self.commentary_aliases=aliases;self.native_library=new_native if new_native is not None else native
             self.team_catalog=teams_catalog;self.team_abbreviations=abbreviations;self.team_logo_textures=logos
             if team_blob is not None:
                 self.native_team_blob=team_blob;self.native_links_blob=links_blob
                 self.native_teams=team_data.read_tables(team_blob,links_blob)
-            return f'Đã áp dụng {len(edits)} cầu thủ và {len(team_edits)} đội bóng. Bản sao lưu: {backup}'
+            return f'Đã áp dụng {len(edits)} cầu thủ, {len(team_edits)} đội bóng và {len(self.transfer_drafts)} lượt chuyển nhượng. Bản sao lưu: {backup}'
         self.run(work, 'Đang sao lưu và áp dụng, vui lòng chờ…')
 
 
