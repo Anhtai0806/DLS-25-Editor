@@ -50,6 +50,8 @@ To update, close the editor and ADB tools, then run the new `DLS25-Setup.exe`. S
 
 If a file is still in use, setup offers **Retry / Cancel** before replacing any files. Wait for editor operations to finish, save your changes, close the editor and its command window, then click **Retry**. Setup does not force the editor to exit.
 
+After confirmation, a status window shows extraction, backup and file updates. Setup writes a diagnostic log to `%TEMP%\DLS25-setup-*.log`; an error message includes the exact log path.
+
 Uninstall through Windows **Installed apps** or `Go_cai_dat.bat` in the installation folder. After confirmation, uninstall permanently deletes the entire installation folder, including backups and user files. The Android game is unaffected.
 
 1. Connect the authorized phone by USB.
@@ -98,6 +100,8 @@ Bộ cài đã gồm các công cụ cần thiết để chạy editor; không g
 Để cập nhật, đóng editor và các công cụ ADB rồi chạy `DLS25-Setup.exe` mới. Setup tự nhận bản đã đăng ký và cập nhật tại thư mục cũ, giữ nguyên `backups`, `data` và các tệp riêng không thuộc bộ cài. Với bản cũ chưa đăng ký trong Installed apps, chọn lại đúng thư mục chứa `DLS25Editor`; nút cài sẽ đổi thành **Cap nhat**. Không cần gỡ bản cũ.
 
 Nếu tệp vẫn đang được sử dụng, setup hiện **Retry / Cancel** trước khi thay tệp. Hãy chờ thao tác trong editor hoàn tất, lưu thay đổi, đóng editor và cửa sổ dòng lệnh đi kèm rồi bấm **Retry**. Setup không ép tắt editor.
+
+Sau khi xác nhận, cửa sổ trạng thái hiển thị bước giải nén, sao lưu và cập nhật tệp. Nhật ký được lưu tại `%TEMP%\DLS25-setup-*.log`; nếu có lỗi, thông báo sẽ ghi đường dẫn chính xác của nhật ký.
 
 Để gỡ editor, đóng ứng dụng rồi chọn DLS25 Editor trong **Installed apps** của Windows, hoặc chạy `Go_cai_dat.bat` trong thư mục cài đặt, sau đó nhập `YES`. Trình gỡ sẽ **xóa vĩnh viễn toàn bộ thư mục cài đặt**, bao gồm `backups`, `data` và mọi tệp khác trong đó. Hãy chuyển dữ liệu cần giữ ra ngoài trước khi gỡ. Game trên điện thoại không bị gỡ.
 

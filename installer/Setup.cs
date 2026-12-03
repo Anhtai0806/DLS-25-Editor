@@ -6,8 +6,34 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using System.Drawing;
 using System.Collections.Generic;
+using System.ComponentModel;
 
 class Setup {
+    internal static void RunWithProgress(Action<Action<string>, Func<string, bool>> work) {
+        using (var form = new Form())
+        using (var worker = new BackgroundWorker()) {
+            form.Text = "DLS25 Setup - Dang cai dat / cap nhat";
+            form.ClientSize = new Size(620, 125);
+            form.StartPosition = FormStartPosition.CenterScreen;
+            form.FormBorderStyle = FormBorderStyle.FixedDialog;
+            form.MaximizeBox = false; form.MinimizeBox = false;
+            var status = new Label { Left = 15, Top = 15, Width = 590, Height = 45, Text = "Dang chuan bi..." };
+            var bar = new ProgressBar { Left = 15, Top = 65, Width = 590, Style = ProgressBarStyle.Marquee };
+            form.Controls.AddRange(new Control[] { status, bar });
+            Exception failure = null;
+            bool finished = false;
+            worker.WorkerReportsProgress = true;
+            worker.DoWork += (sender, e) => work(message => worker.ReportProgress(0, message),
+                message => (bool)form.Invoke(new Func<bool>(() =>
+                    MessageBox.Show(form, message, "Dong editor de cap nhat", MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) == DialogResult.Retry)));
+            worker.ProgressChanged += (sender, e) => status.Text = (string)e.UserState;
+            worker.RunWorkerCompleted += (sender, e) => { failure = e.Error; finished = true; form.Close(); };
+            form.FormClosing += (sender, e) => { if (!finished) e.Cancel = true; };
+            form.Shown += (sender, e) => worker.RunWorkerAsync();
+            form.ShowDialog();
+            if (failure != null) throw failure;
+        }
+    }
     internal static bool IsInstallation(string target) {
         if (!Directory.Exists(target)) return false;
         string marker = Path.Combine(target, ".dls25-editor-install");
@@ -60,17 +86,21 @@ class Setup {
             }
         }
     }
-    internal static void Install(string archive, string target, string workspace, Func<string, bool> retryLockedFile = null) {
+    internal static void Install(string archive, string target, string workspace, Func<string, bool> retryLockedFile = null, Action<string> progress = null) {
+        if (progress == null) progress = message => { };
         CheckFolder(target);
         string staged = Path.Combine(workspace, "staged");
         string rollback = Path.Combine(workspace, "rollback");
+        progress("Dang giai nen bo cai. Vui long cho...");
         ZipFile.ExtractToDirectory(archive, staged);
         File.WriteAllText(Path.Combine(staged, ".dls25-editor-install"), "DLS25Editor-install-v1");
         // Let the user finish editor operations before stopping its ADB server.
+        progress("Dang kiem tra editor va cac tep dang duoc su dung...");
         WaitForWritableFile(Path.Combine(target, @"runtime\python\python.exe"), retryLockedFile);
         WaitForWritableFile(Path.Combine(target, @"runtime\python\pythonw.exe"), retryLockedFile);
         StopBundledAdb(target);
         var files = new List<string>();
+        progress("Dang kiem tra va sao luu tep cu...");
         foreach (string source in Directory.GetFiles(staged, "*", SearchOption.AllDirectories)) {
             string relative = source.Substring(staged.Length + 1);
             if (IsUserData(relative)) continue;
@@ -88,16 +118,20 @@ class Setup {
                 File.Copy(destination, saved);
             }
             files.Add(relative);
+            if (files.Count % 100 == 0) progress("Dang kiem tra va sao luu tep cu: " + files.Count + " tep");
         }
         var changed = new List<string>();
         try {
+            progress("Dang cap nhat " + files.Count + " tep...");
             foreach (string relative in files) {
                 string destination = Path.Combine(target, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));
                 changed.Add(relative);
                 File.Copy(Path.Combine(staged, relative), destination, true);
+                if (changed.Count % 100 == 0) progress("Dang cap nhat: " + changed.Count + "/" + files.Count + " tep");
             }
         } catch {
+            progress("Dang khoi phuc tep cu...");
             try {
                 foreach (string relative in changed) {
                     string destination = Path.Combine(target, relative);
@@ -158,6 +192,7 @@ class Setup {
         string target = null;
         string workspace = Path.Combine(Path.GetTempPath(), "DLS25-setup-" + Guid.NewGuid().ToString("N"));
         string temp = Path.Combine(workspace, "payload.zip");
+        string log = workspace + ".log";
         try {
             using (var existing = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DLS25Editor")) {
                 string previous = existing == null ? null : existing.GetValue("InstallLocation") as string;
@@ -171,24 +206,35 @@ class Setup {
             string action = updating ? "Cap nhat" : "Cai";
             if (MessageBox.Show(action + " DLS25 Editor tai " + target + "?\nDong editor va cac cong cu ADB truoc khi tiep tuc.\nGiu nguyen du lieu va ban sao luu. Can vai GB dung luong trong.", "DLS25 Setup", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             Directory.CreateDirectory(workspace);
-            using (var input = File.OpenRead(Application.ExecutablePath)) {
-                input.Seek(-8, SeekOrigin.End);
-                byte[] length = new byte[8]; input.Read(length, 0, 8);
-                long size = BitConverter.ToInt64(length, 0);
-                if (size <= 0 || size > input.Length - 8) throw new Exception("Bo cai khong hop le.");
-                input.Seek(-8 - size, SeekOrigin.End);
-                using (var output = File.Create(temp)) {
-                    byte[] buffer = new byte[1024 * 1024];
-                    while (size > 0) { int n = input.Read(buffer, 0, (int)Math.Min(size, buffer.Length)); if (n == 0) throw new EndOfStreamException(); output.Write(buffer, 0, n); size -= n; }
+            RunWithProgress((report, retry) => {
+                Action<string> progress = message => {
+                    File.AppendAllText(log, DateTime.Now.ToString("s") + " " + message + Environment.NewLine);
+                    report(message);
+                };
+                progress("Dang doc du lieu tu file setup...");
+                using (var input = File.OpenRead(Application.ExecutablePath)) {
+                    input.Seek(-8, SeekOrigin.End);
+                    byte[] length = new byte[8]; input.Read(length, 0, 8);
+                    long size = BitConverter.ToInt64(length, 0);
+                    if (size <= 0 || size > input.Length - 8) throw new Exception("Bo cai khong hop le.");
+                    input.Seek(-8 - size, SeekOrigin.End);
+                    using (var output = File.Create(temp)) {
+                        byte[] buffer = new byte[1024 * 1024];
+                        while (size > 0) { int n = input.Read(buffer, 0, (int)Math.Min(size, buffer.Length)); if (n == 0) throw new EndOfStreamException(); output.Write(buffer, 0, n); size -= n; }
+                    }
                 }
-            }
-            Install(temp, target, workspace, message =>
-                MessageBox.Show(message, "Dong editor de cap nhat", MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) == DialogResult.Retry);
-            Register(target);
+                Install(temp, target, workspace, retry, progress);
+                progress("Dang dang ky ung dung voi Windows...");
+                Register(target);
+                progress("Hoan tat.");
+            });
             MessageBox.Show((updating ? "Da cap nhat xong." : "Da cai xong.") + " Chay Chay_ung_dung.bat de mo editor, Go_cai_dat.bat de go.\nCan tu cai game debug tuong thich voi khoa ky di kem.", "DLS25 Setup");
             Process.Start("explorer.exe", target);
         } catch (OperationCanceledException) { }
-        catch (Exception e) { MessageBox.Show(e.Message, "Khong the cai dat", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        catch (Exception e) {
+            try { File.AppendAllText(log, e.ToString() + Environment.NewLine); } catch { }
+            MessageBox.Show(e.Message + "\nNhat ky loi: " + log, "Khong the cai dat", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
         finally { if (Directory.Exists(workspace) && !File.Exists(Path.Combine(workspace, "keep-backup"))) Directory.Delete(workspace, true); }
     }
 }

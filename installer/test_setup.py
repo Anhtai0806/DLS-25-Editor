@@ -15,8 +15,27 @@ class SetupTest(unittest.TestCase):
         cls.exe = pathlib.Path(cls.temp.name) / 'harness.exe'
         harness = cls.exe.with_suffix('.cs')
         harness.write_text('''class Harness {
+            [System.STAThread]
             static int Main(string[] args) {
                 try {
+                    if (args[0] == "progress" || args[0] == "progress-error") {
+                        int ticks = 0;
+                        int uiThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
+                        using (var timer = new System.Windows.Forms.Timer()) {
+                            timer.Interval = 20;
+                            timer.Tick += (sender, e) => ticks++;
+                            timer.Start();
+                            Setup.RunWithProgress((report, unusedRetry) => {
+                                if (System.Threading.Thread.CurrentThread.ManagedThreadId == uiThread)
+                                    throw new System.Exception("Work blocks the UI thread");
+                                report("Testing progress");
+                                System.Threading.Thread.Sleep(300);
+                                if (ticks == 0) throw new System.Exception("UI timer did not run");
+                                if (args[0] == "progress-error") throw new System.Exception("expected worker failure");
+                            });
+                        }
+                        return 0;
+                    }
                     int attempts = 0;
                     System.Func<string, bool> retry = null;
                     if (args.Length > 3) retry = message => {
@@ -26,7 +45,8 @@ class SetupTest(unittest.TestCase):
                         process.Kill(); process.WaitForExit();
                         return true;
                     };
-                    Setup.Install(args[0], args[1], args[2], retry); return 0;
+                    Setup.Install(args[0], args[1], args[2], retry,
+                                  message => System.Console.WriteLine("STATUS: " + message)); return 0;
                 }
                 catch (System.OperationCanceledException) { return 2; }
                 catch (System.Exception e) { System.Console.Error.WriteLine(e); return 1; }
@@ -61,8 +81,17 @@ class SetupTest(unittest.TestCase):
             root = pathlib.Path(tmp) / 'DLS25Editor'
             result = self.install(root, {'editor.py': 'new editor'})
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('STATUS: Dang giai nen', result.stdout)
+            self.assertIn('STATUS: Dang cap nhat', result.stdout)
             self.assertEqual((root / 'editor.py').read_text(), 'new editor')
             self.assertEqual((root / '.dls25-editor-install').read_text(), 'DLS25Editor-install-v1')
+
+    def test_progress_window_keeps_ui_responsive_and_propagates_errors(self):
+        result = subprocess.run([str(self.exe), 'progress'], capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = subprocess.run([str(self.exe), 'progress-error'], capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('expected worker failure', result.stderr)
 
     def test_repackaged_setup_has_no_duplicate_entries(self):
         with tempfile.TemporaryDirectory() as tmp:
