@@ -18,6 +18,8 @@ with tempfile.TemporaryDirectory() as temp:
             if path.is_file():
                 method = zipfile.ZIP_STORED if path.suffix.lower() == '.apk' else zipfile.ZIP_DEFLATED
                 name = path.relative_to(payload).as_posix()
+                if name in ('Go_cai_dat.bat', 'uninstall.ps1'):
+                    continue
                 if name.split('/')[0].lower() in ('backups', 'data'):
                     continue
                 bundle.write(path, name, compress_type=method)

@@ -46,6 +46,8 @@ Requirements:
 
 The packaged installer includes the tools needed to run the editor; it does not include the game. Choose a parent folder during setup; the editor is installed in its own `DLS25Editor` subfolder.
 
+To update, close the editor and ADB tools, then run the new `DLS25-Setup.exe`. Setup detects the registered installation and updates it in place, preserving `backups`, `data` and files outside the package. For older unregistered installations, choose the same parent folder; the button changes to **Cap nhat**. You do not need to uninstall first.
+
 Uninstall through Windows **Installed apps** or `Go_cai_dat.bat` in the installation folder. After confirmation, uninstall permanently deletes the entire installation folder, including backups and user files. The Android game is unaffected.
 
 1. Connect the authorized phone by USB.
@@ -91,7 +93,9 @@ Yêu cầu:
 
 Bộ cài đã gồm các công cụ cần thiết để chạy editor; không gồm game. Khi cài, chọn thư mục chứa; chương trình sẽ tạo thư mục con `DLS25Editor` bên trong.
 
-Để gỡ editor, đóng ứng dụng rồi chọn DLS25 Editor trong **Installed apps** của Windows, hoặc chạy `Go_cai_dat.bat` trong thư mục cài đặt, sau đó nhập `YES`. Trình gỡ sẽ **xóa vĩnh viễn toàn bộ thư mục cài đặt**, bao gồm `backups`, `data` và mọi tệp khác trong đó. Hãy chuyển dữ liệu cần giữ ra ngoài trước khi gỡ. Game trên điện thoại không bị gỡ. Các bản cài cũ chưa đăng ký trong Installed apps; cần gỡ hoặc di chuyển chúng trước khi cài bản mới.
+Để cập nhật, đóng editor và các công cụ ADB rồi chạy `DLS25-Setup.exe` mới. Setup tự nhận bản đã đăng ký và cập nhật tại thư mục cũ, giữ nguyên `backups`, `data` và các tệp riêng không thuộc bộ cài. Với bản cũ chưa đăng ký trong Installed apps, chọn lại đúng thư mục chứa `DLS25Editor`; nút cài sẽ đổi thành **Cap nhat**. Không cần gỡ bản cũ.
+
+Để gỡ editor, đóng ứng dụng rồi chọn DLS25 Editor trong **Installed apps** của Windows, hoặc chạy `Go_cai_dat.bat` trong thư mục cài đặt, sau đó nhập `YES`. Trình gỡ sẽ **xóa vĩnh viễn toàn bộ thư mục cài đặt**, bao gồm `backups`, `data` và mọi tệp khác trong đó. Hãy chuyển dữ liệu cần giữ ra ngoài trước khi gỡ. Game trên điện thoại không bị gỡ.
 
 1. Cắm điện thoại đã cấp quyền bằng USB.
 2. Nhấp đúp `Chay_ung_dung.bat` trong thư mục đã cài.
