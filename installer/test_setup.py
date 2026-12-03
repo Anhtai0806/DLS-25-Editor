@@ -16,7 +16,19 @@ class SetupTest(unittest.TestCase):
         harness = cls.exe.with_suffix('.cs')
         harness.write_text('''class Harness {
             static int Main(string[] args) {
-                try { Setup.Install(args[0], args[1], args[2]); return 0; }
+                try {
+                    int attempts = 0;
+                    System.Func<string, bool> retry = null;
+                    if (args.Length > 3) retry = message => {
+                        System.Console.WriteLine(message);
+                        if (args[3] == "cancel" || attempts++ > 0) return false;
+                        var process = System.Diagnostics.Process.GetProcessById(int.Parse(args[4]));
+                        process.Kill(); process.WaitForExit();
+                        return true;
+                    };
+                    Setup.Install(args[0], args[1], args[2], retry); return 0;
+                }
+                catch (System.OperationCanceledException) { return 2; }
                 catch (System.Exception e) { System.Console.Error.WriteLine(e); return 1; }
             }
         }''')
@@ -31,13 +43,13 @@ class SetupTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.temp.cleanup()
 
-    def install(self, root, files):
+    def install(self, root, files, *args):
         archive = root.parent / 'payload.zip'
         with zipfile.ZipFile(archive, 'w') as bundle:
             for name, content in files.items():
                 bundle.writestr(name, content)
         return subprocess.run([str(self.exe), str(archive), str(root),
-                               str(root.parent / 'work')], capture_output=True, text=True)
+                               str(root.parent / 'work'), *args], capture_output=True, text=True)
 
     def old_install(self, root):
         root.mkdir()
@@ -127,6 +139,7 @@ class SetupTest(unittest.TestCase):
             with locked.open('rb'):
                 result = self.install(root, {'editor.py': 'new editor', 'runtime.dll': 'new runtime'})
             self.assertNotEqual(result.returncode, 0)
+            self.assertIn('Retry', result.stderr)
             self.assertEqual((root / 'editor.py').read_text(), 'old editor')
             self.assertEqual(locked.read_text(), 'old runtime')
 
@@ -158,6 +171,48 @@ class SetupTest(unittest.TestCase):
                     if process.poll() is None:
                         process.terminate()
                     process.wait()
+
+    def test_running_python_can_be_closed_and_retried_or_update_cancelled(self):
+        for action in ('retry', 'cancel'):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as tmp:
+                parent = pathlib.Path(tmp)
+                root = parent / 'DLS25Editor'
+                self.old_install(root)
+                python = root / 'runtime/python/python.exe'
+                python.parent.mkdir(parents=True)
+                source = parent / 'sleeper.cs'
+                source.write_text('class Sleeper { static void Main() { System.Threading.Thread.Sleep(120000); } }')
+                subprocess.run([r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+                                '/nologo', '/out:' + str(python), str(source)], check=True)
+                old_python = python.read_bytes()
+                adb = root / 'runtime/platform-tools/adb.exe'
+                adb.parent.mkdir(parents=True)
+                shutil.copy2(python, adb)
+                process = subprocess.Popen([str(python)])
+                adb_process = subprocess.Popen([str(adb)])
+                try:
+                    result = self.install(root, {'editor.py': 'new editor',
+                                                 'runtime/python/python.exe': 'new python'},
+                                          action, str(process.pid))
+                    self.assertIn(str(python), result.stdout)
+                    self.assertIn('Retry', result.stdout)
+                    if action == 'retry':
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual((root / 'editor.py').read_text(), 'new editor')
+                        self.assertEqual(python.read_text(), 'new python')
+                        self.assertIsNotNone(process.poll())
+                        self.assertIsNotNone(adb_process.poll())
+                    else:
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertEqual((root / 'editor.py').read_text(), 'old editor')
+                        self.assertEqual(python.read_bytes(), old_python)
+                        self.assertIsNone(process.poll())
+                        self.assertIsNone(adb_process.poll())
+                finally:
+                    for running in (process, adb_process):
+                        if running.poll() is None:
+                            running.terminate()
+                        running.wait()
 
     def test_failed_copy_restores_replaced_files(self):
         with tempfile.TemporaryDirectory() as tmp:

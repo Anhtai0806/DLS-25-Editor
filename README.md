@@ -48,6 +48,8 @@ The packaged installer includes the tools needed to run the editor; it does not 
 
 To update, close the editor and ADB tools, then run the new `DLS25-Setup.exe`. Setup detects the registered installation and updates it in place, preserving `backups`, `data` and files outside the package. For older unregistered installations, choose the same parent folder; the button changes to **Cap nhat**. You do not need to uninstall first.
 
+If a file is still in use, setup offers **Retry / Cancel** before replacing any files. Wait for editor operations to finish, save your changes, close the editor and its command window, then click **Retry**. Setup does not force the editor to exit.
+
 Uninstall through Windows **Installed apps** or `Go_cai_dat.bat` in the installation folder. After confirmation, uninstall permanently deletes the entire installation folder, including backups and user files. The Android game is unaffected.
 
 1. Connect the authorized phone by USB.
@@ -94,6 +96,8 @@ Yêu cầu:
 Bộ cài đã gồm các công cụ cần thiết để chạy editor; không gồm game. Khi cài, chọn thư mục chứa; chương trình sẽ tạo thư mục con `DLS25Editor` bên trong.
 
 Để cập nhật, đóng editor và các công cụ ADB rồi chạy `DLS25-Setup.exe` mới. Setup tự nhận bản đã đăng ký và cập nhật tại thư mục cũ, giữ nguyên `backups`, `data` và các tệp riêng không thuộc bộ cài. Với bản cũ chưa đăng ký trong Installed apps, chọn lại đúng thư mục chứa `DLS25Editor`; nút cài sẽ đổi thành **Cap nhat**. Không cần gỡ bản cũ.
+
+Nếu tệp vẫn đang được sử dụng, setup hiện **Retry / Cancel** trước khi thay tệp. Hãy chờ thao tác trong editor hoàn tất, lưu thay đổi, đóng editor và cửa sổ dòng lệnh đi kèm rồi bấm **Retry**. Setup không ép tắt editor.
 
 Để gỡ editor, đóng ứng dụng rồi chọn DLS25 Editor trong **Installed apps** của Windows, hoặc chạy `Go_cai_dat.bat` trong thư mục cài đặt, sau đó nhập `YES`. Trình gỡ sẽ **xóa vĩnh viễn toàn bộ thư mục cài đặt**, bao gồm `backups`, `data` và mọi tệp khác trong đó. Hãy chuyển dữ liệu cần giữ ra ngoài trước khi gỡ. Game trên điện thoại không bị gỡ.
 

@@ -44,12 +44,31 @@ class Setup {
             }
         }
     }
-    internal static void Install(string archive, string target, string workspace) {
+    internal static void WaitForWritableFile(string destination, Func<string, bool> retryLockedFile) {
+        if (!File.Exists(destination)) return;
+        while (true) {
+            try {
+                using (File.Open(destination, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                break;
+            } catch (IOException error) {
+                string message = "Tep dang duoc su dung: " + destination +
+                    "\nHay cho thao tac trong editor hoan tat, luu thay doi va dong DLS25 Editor (ke ca cua so dong lenh)." +
+                    "\nNeu da dong editor, mo Task Manager de dong python.exe/pythonw.exe thuoc thu muc cai dat nay." +
+                    "\nSau do bam Retry de tiep tuc cap nhat, hoac Cancel de huy. Ban cu chua bi thay doi.";
+                if (retryLockedFile == null) throw new IOException(message, error);
+                if (!retryLockedFile(message)) throw new OperationCanceledException();
+            }
+        }
+    }
+    internal static void Install(string archive, string target, string workspace, Func<string, bool> retryLockedFile = null) {
         CheckFolder(target);
         string staged = Path.Combine(workspace, "staged");
         string rollback = Path.Combine(workspace, "rollback");
         ZipFile.ExtractToDirectory(archive, staged);
         File.WriteAllText(Path.Combine(staged, ".dls25-editor-install"), "DLS25Editor-install-v1");
+        // Let the user finish editor operations before stopping its ADB server.
+        WaitForWritableFile(Path.Combine(target, @"runtime\python\python.exe"), retryLockedFile);
+        WaitForWritableFile(Path.Combine(target, @"runtime\python\pythonw.exe"), retryLockedFile);
         StopBundledAdb(target);
         var files = new List<string>();
         foreach (string source in Directory.GetFiles(staged, "*", SearchOption.AllDirectories)) {
@@ -63,7 +82,7 @@ class Setup {
             }
             if (Directory.Exists(destination)) throw new IOException("Tep bi trung voi thu muc: " + destination);
             if (File.Exists(destination)) {
-                using (File.Open(destination, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                WaitForWritableFile(destination, retryLockedFile);
                 string saved = Path.Combine(rollback, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(saved));
                 File.Copy(destination, saved);
@@ -163,11 +182,13 @@ class Setup {
                     while (size > 0) { int n = input.Read(buffer, 0, (int)Math.Min(size, buffer.Length)); if (n == 0) throw new EndOfStreamException(); output.Write(buffer, 0, n); size -= n; }
                 }
             }
-            Install(temp, target, workspace);
+            Install(temp, target, workspace, message =>
+                MessageBox.Show(message, "Dong editor de cap nhat", MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) == DialogResult.Retry);
             Register(target);
             MessageBox.Show((updating ? "Da cap nhat xong." : "Da cai xong.") + " Chay Chay_ung_dung.bat de mo editor, Go_cai_dat.bat de go.\nCan tu cai game debug tuong thich voi khoa ky di kem.", "DLS25 Setup");
             Process.Start("explorer.exe", target);
-        } catch (Exception e) { MessageBox.Show(e.Message, "Khong the cai dat", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        } catch (OperationCanceledException) { }
+        catch (Exception e) { MessageBox.Show(e.Message, "Khong the cai dat", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         finally { if (Directory.Exists(workspace) && !File.Exists(Path.Combine(workspace, "keep-backup"))) Directory.Delete(workspace, true); }
     }
 }
